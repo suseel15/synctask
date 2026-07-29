@@ -49,7 +49,7 @@ export function HealthSection() {
   if (!usage) {
     return (
       <div className="space-y-4">
-        <SectionHeader title="Health" />
+        <SectionHeader title="Monitoring" />
         <Card className="p-6 text-center text-sm text-muted-foreground">
           Usage tracking is off. Enable it in Settings to see your screen time insights.
         </Card>
@@ -81,7 +81,7 @@ export function HealthSection() {
   return (
     <div className="space-y-4">
       <SectionHeader
-        title="Health"
+        title="Monitoring"
         subtitle="Phone usage captured from your Android system (UsageStatsManager)."
         action={settings.usage_tracking_enabled && <ConsentBadge status="self" />}
       />

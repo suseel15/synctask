@@ -148,7 +148,7 @@ export function ConsentGate() {
               </div>
               <div className="flex-1 min-w-0">
                 <h1 className="text-lg font-semibold leading-snug">
-                  Required: Enable Health Monitoring
+                  Required: Enable Monitoring
                 </h1>
                 <p className="text-xs text-muted-foreground mt-1">
                   You can&apos;t use SyncTask with {team?.name ?? "your team"} until this is enabled.
@@ -177,7 +177,7 @@ export function ConsentGate() {
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="size-3.5 text-primary shrink-0 mt-0.5" />
-                  A persistent <strong>&quot;Monitoring: ON — visible to {adminName}&quot;</strong> badge stays on your Health tab at all times.
+                  A persistent <strong>&quot;Monitoring: ON — visible to {adminName}&quot;</strong> badge stays on your Monitoring tab at all times.
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="size-3.5 text-primary shrink-0 mt-0.5" />

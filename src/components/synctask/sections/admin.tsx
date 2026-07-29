@@ -211,7 +211,7 @@ function AdminAssignPanel({ onOpenMember }: { onOpenMember: (id: string) => void
                   <button
                     onClick={() => onOpenMember(m.user_id)}
                     className="relative shrink-0"
-                    aria-label={`Open ${m.user?.display_name}'s health`}
+                    aria-label={`Open ${m.user?.display_name}'s monitoring`}
                     disabled={!m.monitoring_consent}
                   >
                     <Avatar className="size-10">
@@ -273,7 +273,7 @@ function SubTabs({ active, onTab }: { active: AdminTab; onTab: (t: AdminTab) => 
 
   const tabs: { key: AdminTab; label: string; badge?: string }[] = [
     { key: "workload",  label: "Workload" },
-    { key: "health", label: "Health", badge: String(sharingCount) },
+    { key: "health", label: "Monitoring", badge: String(sharingCount) },
     { key: "history",   label: "History" },
   ];
 
@@ -372,7 +372,7 @@ function HealthMemberSelector({
           <ShieldOff className="size-10 text-muted-foreground mx-auto mb-3" />
           <h2 className="text-base font-semibold">No members are currently sharing usage data</h2>
           <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
-            Each team member must opt in from their Profile → Privacy &amp; usage tracking. Once a member grants consent, their health view will appear here.
+            Each team member must opt in from their Profile → Privacy &amp; usage tracking. Once a member grants consent, their monitoring view will appear here.
           </p>
         </Card>
       )}
@@ -609,7 +609,7 @@ function MemberDetail({
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as "health" | "tasks")}>
         <TabsList className="w-full">
-          <TabsTrigger value="health" className="flex-1">Health</TabsTrigger>
+          <TabsTrigger value="health" className="flex-1">Monitoring</TabsTrigger>
           <TabsTrigger value="tasks" className="flex-1">Tasks &amp; attribution</TabsTrigger>
         </TabsList>
 
@@ -877,7 +877,7 @@ function AdminTaskHistory({ onOpenMember }: { onOpenMember: (id: string) => void
         <button
           onClick={() => onOpenMember(u.id)}
           className="text-primary hover:underline"
-          title={`View ${u.display_name}'s health`}
+          title={`View ${u.display_name}'s monitoring`}
         >
           {u.display_name}
         </button>

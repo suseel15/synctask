@@ -135,7 +135,7 @@ export function ProfileSection() {
                 )}
               </div>
               <div className="text-xs text-muted-foreground">
-                Allow {team?.name}&apos;s admin to view your health data.
+                Allow {team?.name}&apos;s admin to view your monitoring data.
               </div>
             </div>
             {myMember && (

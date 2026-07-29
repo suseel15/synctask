@@ -173,7 +173,7 @@ export function TeamSection() {
             </li>
             <li className="flex items-start gap-2">
               <span className="size-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
-              <span><strong>Consent-gated Health views</strong> — members opt in to share usage; you can revoke anytime.</span>
+              <span><strong>Consent-gated Monitoring views</strong> — members opt in to share usage; you can revoke anytime.</span>
             </li>
             <li className="flex items-start gap-2">
               <span className="size-1.5 rounded-full bg-primary mt-1.5 shrink-0" />

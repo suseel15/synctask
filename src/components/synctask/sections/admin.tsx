@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { useSyncTask } from "@/lib/store";
+import { cn } from "@/lib/utils";
 import { SectionHeader } from "@/components/synctask/section-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,51 +33,77 @@ function initials(name: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Member Selector — list of all team members; non-consenting members are
-// visible (so admin knows who is on the team) but NOT tappable into detail.
+// Admin Dashboard — three sub-tabs:
+//   • Workload  — open pool, team status, summary stats
+//   • Wellbeing — member selector + consent-gated individual detail view
+//   • History   — task completion history (tap a name → deep-link to Wellbeing)
 // ---------------------------------------------------------------------------
+type AdminTab = "workload" | "wellbeing" | "history";
+
 export function AdminSection() {
   const teamMembers = useSyncTask((s) => s.teamMembers);
   const tasks = useSyncTask((s) => s.tasks);
   const memberUsage = useSyncTask((s) => s.memberUsage);
   const setConsent = useSyncTask((s) => s.setMonitoringConsent);
   const watchlistApps = useSyncTask((s) => s.team?.watchlist_apps ?? ["WhatsApp", "Instagram", "YouTube"]);
+
+  const [tab, setTab] = useState<AdminTab>("workload");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
+  // Deep-link handler — called from Task History when admin taps a member name.
+  // Switches to the Wellbeing tab and opens the detail view for that member
+  // (subject to live consent re-verification inside MemberDetail).
+  const openMemberWellbeing = (memberId: string) => {
+    const m = teamMembers.find((x) => x.user_id === memberId);
+    if (!m) return;
+    if (!m.monitoring_consent) {
+      toast.info(`${m.user?.display_name} is not sharing usage data.`);
+      return;
+    }
+    setSelectedId(memberId);
+    setTab("wellbeing");
+  };
+
+  // Selected member is derived from current teamMembers so consent changes
+  // (e.g. revoked while detail view is open) reflect instantly — no stale copy.
   const selected = selectedId ? teamMembers.find((m) => m.user_id === selectedId) : null;
-  // Re-verify consent live (Section 33 — "don't rely solely on list-level clickability")
   const selectedConsent = selected?.monitoring_consent ?? false;
 
-  const filteredMembers = teamMembers.filter((m) =>
-    m.role === "member" &&
-    m.user?.display_name.toLowerCase().includes(query.toLowerCase())
-  );
-
-  if (selected && selectedConsent) {
+  // ── Wellbeing tab → can render either the selector list OR the detail view
+  if (tab === "wellbeing" && selected && selectedConsent) {
     return (
-      <MemberDetail
-        member={selected}
-        onBack={() => setSelectedId(null)}
-        usage={memberUsage[selected.user_id]}
-        tasks={tasks.filter((t) => t.assigned_to === selected.user_id)}
-        watchlist={watchlistApps}
-      />
+      <div className="space-y-4">
+        <SubTabHeader
+          active="wellbeing"
+          onTab={setTab}
+          onBackToWellbeingList={() => setSelectedId(null)}
+        />
+        <MemberDetail
+          member={selected}
+          onBack={() => setSelectedId(null)}
+          usage={memberUsage[selected.user_id]}
+          tasks={tasks.filter((t) => t.assigned_to === selected.user_id)}
+          watchlist={watchlistApps}
+        />
+      </div>
     );
   }
 
-  // If consent was revoked while detail was open → show the gate
-  if (selected && !selectedConsent) {
+  // Consent was revoked while detail was open → show the gate
+  if (tab === "wellbeing" && selected && !selectedConsent) {
     return (
       <div className="space-y-4">
-        <Button variant="ghost" size="sm" onClick={() => setSelectedId(null)} className="gap-1">
-          <ArrowLeft className="size-4" /> Back
-        </Button>
+        <SubTabHeader
+          active="wellbeing"
+          onTab={setTab}
+          onBackToWellbeingList={() => setSelectedId(null)}
+        />
         <Card className="p-8 text-center">
           <ShieldOff className="size-10 text-muted-foreground mx-auto mb-3" />
           <h2 className="text-lg font-semibold">This member is no longer sharing usage data</h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Consent was revoked since you opened the list. You can still see {selected.user?.display_name}&apos;s task status on the workload board.
+            Consent was revoked since you opened this view. You can still see {selected.user?.display_name}&apos;s task status on the Workload tab.
           </p>
           <Button className="mt-4" onClick={() => setSelectedId(null)}>Back to member list</Button>
         </Card>
@@ -84,6 +111,7 @@ export function AdminSection() {
     );
   }
 
+  // ── Default: render the tabbed dashboard
   return (
     <div className="space-y-4">
       <SectionHeader
@@ -91,61 +119,220 @@ export function AdminSection() {
         subtitle="Team oversight — usage views are consent-gated."
       />
 
-      {/* Quick stats */}
-      <AdminSummaryStats />
+      <SubTabs active={tab} onTab={setTab} />
 
-      {/* Member selector */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-            Member wellbeing
-          </h2>
-        </div>
-        <div className="relative mb-3">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-          <Input
-            placeholder="Search members…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="pl-9"
-          />
-        </div>
+      {tab === "workload" && (
+        <>
+          <AdminSummaryStats />
+          <AdminOpenPool onOpenMember={openMemberWellbeing} />
+        </>
+      )}
 
-        <div className="space-y-2">
-          {filteredMembers.length === 0 && (
-            <Card className="p-6 text-center text-sm text-muted-foreground">
-              No members match your search.
-            </Card>
+      {tab === "wellbeing" && (
+        <WellbeingMemberSelector
+          query={query}
+          setQuery={setQuery}
+          onOpenMember={(id) => setSelectedId(id)}
+          onToggleConsent={(memberId, current) => {
+            if (current) {
+              setConsent(memberId, false);
+              toast.success("Monitoring revoked");
+            }
+            // Admins cannot grant consent on a member's behalf — only revoke.
+          }}
+        />
+      )}
+
+      {tab === "history" && (
+        <AdminTaskHistory onOpenMember={openMemberWellbeing} />
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Sub-tab navigation — Workload | Wellbeing | History
+// ---------------------------------------------------------------------------
+function SubTabs({ active, onTab }: { active: AdminTab; onTab: (t: AdminTab) => void }) {
+  const teamMembers = useSyncTask((s) => s.teamMembers);
+  const sharingCount = teamMembers.filter((m) => m.role === "member" && m.monitoring_consent).length;
+
+  const tabs: { key: AdminTab; label: string; badge?: string }[] = [
+    { key: "workload",  label: "Workload" },
+    { key: "wellbeing", label: "Wellbeing", badge: String(sharingCount) },
+    { key: "history",   label: "History" },
+  ];
+
+  return (
+    <div className="grid grid-cols-3 gap-1 p-1 bg-muted/60 rounded-lg">
+      {tabs.map((t) => (
+        <button
+          key={t.key}
+          onClick={() => onTab(t.key)}
+          className={cn(
+            "flex items-center justify-center gap-1.5 h-9 px-2 rounded-md text-xs font-medium transition-colors",
+            active === t.key
+              ? "bg-background text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
           )}
-          {filteredMembers.map((m) => (
+          aria-current={active === t.key ? "page" : undefined}
+        >
+          {t.label}
+          {t.badge && (
+            <span className={cn(
+              "text-[10px] tabular-nums px-1.5 py-0.5 rounded-full",
+              active === t.key ? "bg-primary/15 text-primary" : "bg-muted-foreground/15"
+            )}>
+              {t.badge}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Header shown above MemberDetail — keeps the sub-tab nav reachable so the
+// admin can jump to Workload/History without first hitting "Back".
+function SubTabHeader({
+  active,
+  onTab,
+  onBackToWellbeingList,
+}: {
+  active: AdminTab;
+  onTab: (t: AdminTab) => void;
+  onBackToWellbeingList: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <Button variant="ghost" size="sm" onClick={onBackToWellbeingList} className="gap-1">
+        <ArrowLeft className="size-4" /> Members
+      </Button>
+      <div className="flex-1">
+        <SubTabs active={active} onTab={onTab} />
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Wellbeing member selector — extracted so the empty/loading states are
+// explicit per Section 4 of the spec.
+// ---------------------------------------------------------------------------
+function WellbeingMemberSelector({
+  query,
+  setQuery,
+  onOpenMember,
+  onToggleConsent,
+}: {
+  query: string;
+  setQuery: (q: string) => void;
+  onOpenMember: (id: string) => void;
+  onToggleConsent: (memberId: string, currentConsent: boolean) => void;
+}) {
+  const teamMembers = useSyncTask((s) => s.teamMembers);
+  const memberUsage = useSyncTask((s) => s.memberUsage);
+
+  const filtered = teamMembers.filter((m) =>
+    m.role === "member" &&
+    m.user?.display_name.toLowerCase().includes(query.toLowerCase())
+  );
+  const sharingMembers = filtered.filter((m) => m.monitoring_consent);
+
+  return (
+    <div className="space-y-3">
+      {/* Search bar */}
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+        <Input
+          placeholder="Search members…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="pl-9"
+        />
+      </div>
+
+      {/* Empty state — no members sharing at all */}
+      {sharingMembers.length === 0 && (
+        <Card className="p-8 text-center">
+          <ShieldOff className="size-10 text-muted-foreground mx-auto mb-3" />
+          <h2 className="text-base font-semibold">No members are currently sharing usage data</h2>
+          <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
+            Each team member must opt in from their Profile → Privacy &amp; usage tracking. Once a member grants consent, their wellbeing view will appear here.
+          </p>
+        </Card>
+      )}
+
+      {/* Member list */}
+      {filtered.length > 0 && (
+        <div className="space-y-2">
+          {filtered.map((m) => (
             <MemberRow
               key={m.id}
               member={m}
               todayScreenTime={
                 m.monitoring_consent ? memberUsage[m.user_id]?.snapshot.screen_time_minutes : null
               }
-              onOpen={() => {
-                if (!m.monitoring_consent) {
-                  toast.info(`${m.user?.display_name} is not sharing usage data.`);
-                  return;
-                }
-                setSelectedId(m.user_id);
-              }}
-              onToggleConsent={() => {
-                setConsent(m.id, !m.monitoring_consent);
-                toast.success(
-                  !m.monitoring_consent
-                    ? `${m.user?.display_name} is now sharing usage data with you`
-                    : `Monitoring revoked for ${m.user?.display_name}`
-                );
-              }}
+              onOpen={() => onOpenMember(m.user_id)}
+              onToggleConsent={() => onToggleConsent(m.id, m.monitoring_consent)}
             />
           ))}
         </div>
-      </div>
+      )}
 
-      <AdminTaskHistory />
+      {filtered.length === 0 && query && (
+        <Card className="p-6 text-center text-sm text-muted-foreground">
+          No members match &ldquo;{query}&rdquo;.
+        </Card>
+      )}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Admin Open Pool — shown on the Workload tab so the admin can see what's
+// unclaimed and quickly jump to a member's wellbeing view if relevant.
+// ---------------------------------------------------------------------------
+function AdminOpenPool({ onOpenMember }: { onOpenMember: (id: string) => void }) {
+  const tasks = useSyncTask((s) => s.tasks);
+  const teamMembers = useSyncTask((s) => s.teamMembers);
+  const openPool = tasks.filter((t) => t.assignment_mode === "open" && !t.assigned_to);
+  const findUser = (id: string | null) => teamMembers.find((m) => m.user_id === id)?.user;
+
+  return (
+    <Card className="p-4">
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="text-sm font-semibold">Open task pool</h2>
+        <Badge variant="secondary">{openPool.length} unclaimed</Badge>
+      </div>
+      {openPool.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No tasks waiting to be claimed.</p>
+      ) : (
+        <div className="space-y-2">
+          {openPool.slice(0, 5).map((t) => {
+            const creator = findUser(t.created_by);
+            return (
+              <div key={t.id} className="flex items-center gap-2 text-sm">
+                <div className="size-1.5 rounded-full bg-primary shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium truncate">{t.title}</div>
+                  <div className="text-xs text-muted-foreground">
+                    Created by{" "}
+                    <button
+                      onClick={() => creator && onOpenMember(creator.id)}
+                      className="text-primary hover:underline"
+                      disabled={!teamMembers.find((m) => m.user_id === creator?.id)?.monitoring_consent}
+                    >
+                      {creator?.display_name ?? "—"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -224,14 +411,19 @@ function MemberRow({
 
         <div className="flex items-center gap-1.5 shrink-0">
           <ConsentBadge status={member.monitoring_consent ? "sharing" : "not_sharing"} className="hidden sm:inline-flex" />
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-xs h-7 px-2"
-            onClick={onToggleConsent}
-          >
-            {member.monitoring_consent ? "Revoke" : "Grant"}
-          </Button>
+          {member.monitoring_consent && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-xs h-7 px-2 text-destructive hover:text-destructive"
+              onClick={onToggleConsent}
+              title="Revoke monitoring (admin override)"
+            >
+              Revoke
+            </Button>
+          )}
+          {/* Admins cannot grant consent on a member's behalf — only the member
+              can opt in from their Profile → Privacy & usage tracking. */}
         </div>
       </div>
     </Card>
@@ -259,14 +451,9 @@ function MemberDetail({
 
   if (!usage) {
     return (
-      <div className="space-y-4">
-        <Button variant="ghost" size="sm" onClick={onBack} className="gap-1">
-          <ArrowLeft className="size-4" /> Back
-        </Button>
-        <Card className="p-8 text-center text-sm text-muted-foreground">
-          No usage data available for this member yet.
-        </Card>
-      </div>
+      <Card className="p-8 text-center text-sm text-muted-foreground">
+        No usage data available for this member yet.
+      </Card>
     );
   }
 
@@ -286,11 +473,7 @@ function MemberDetail({
 
   return (
     <div className="space-y-4">
-      <Button variant="ghost" size="sm" onClick={onBack} className="gap-1">
-        <ArrowLeft className="size-4" /> Back to members
-      </Button>
-
-      {/* Header with live consent re-verification */}
+      {/* Header with live consent re-verification (Section 33 — defense in depth) */}
       <Card className="p-4">
         <div className="flex items-center gap-3">
           <Avatar className="size-12">
@@ -548,9 +731,11 @@ function MissedTaskAttribution({
 }
 
 // ---------------------------------------------------------------------------
-// Admin Task Completion History — filterable table
+// Admin Task Completion History — filterable table.
+// Tapping an assignee's name deep-links into /admin/team/wellbeing/[memberId]
+// (subject to live consent re-verification inside the detail view).
 // ---------------------------------------------------------------------------
-function AdminTaskHistory() {
+function AdminTaskHistory({ onOpenMember }: { onOpenMember: (id: string) => void }) {
   const tasks = useSyncTask((s) => s.tasks);
   const teamMembers = useSyncTask((s) => s.teamMembers);
   const [filter, setFilter] = useState<"all" | "completed" | "overdue">("all");
@@ -565,6 +750,26 @@ function AdminTaskHistory() {
   }, [tasks, filter]);
 
   const findUser = (id: string | null) => teamMembers.find((m) => m.user_id === id)?.user;
+  const findMember = (id: string | null) => teamMembers.find((m) => m.user_id === id);
+
+  // Render a name as a button if the member is sharing, plain text otherwise.
+  const NameChip = ({ id, fallback }: { id: string | null; fallback: string }) => {
+    const u = findUser(id);
+    const m = findMember(id);
+    if (!u || !m) return <span>{fallback}</span>;
+    if (m.monitoring_consent) {
+      return (
+        <button
+          onClick={() => onOpenMember(u.id)}
+          className="text-primary hover:underline"
+          title={`View ${u.display_name}'s wellbeing`}
+        >
+          {u.display_name}
+        </button>
+      );
+    }
+    return <span title="Not sharing usage data" className="text-muted-foreground">{u.display_name}</span>;
+  };
 
   return (
     <div>
@@ -594,7 +799,6 @@ function AdminTaskHistory() {
             )}
             {history.map((t) => {
               const assignee = findUser(t.assigned_to);
-              const creator = findUser(t.created_by);
               return (
                 <div key={t.id} className="p-3 flex items-center gap-3">
                   <div className={`size-2 rounded-full shrink-0 ${
@@ -604,7 +808,11 @@ function AdminTaskHistory() {
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium truncate">{t.title}</div>
                     <div className="text-xs text-muted-foreground">
-                      {creator?.display_name ?? "—"} → {assignee?.display_name ?? "unclaimed"} · Due {formatSmartDueDate(t.due_date)}
+                      <NameChip id={t.created_by} fallback="—" />
+                      <span className="mx-1">→</span>
+                      {assignee ? <NameChip id={t.assigned_to} fallback="unclaimed" /> : <span>unclaimed</span>}
+                      <span className="mx-1">·</span>
+                      Due {formatSmartDueDate(t.due_date)}
                       {t.completed_at && ` · Completed ${formatTimeAgo(t.completed_at)}`}
                     </div>
                   </div>

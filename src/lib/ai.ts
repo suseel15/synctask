@@ -26,6 +26,7 @@ export async function aiChat(
   try {
     const client = await getClient();
     const res = await client.chat.completions.create({
+      model: process.env.GEMINI_MODEL || "gemini-3.0-flash",
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },

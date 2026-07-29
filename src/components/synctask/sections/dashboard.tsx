@@ -21,6 +21,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { isToday, parseISO } from "date-fns";
+import { useHydrated } from "@/lib/use-hydrated";
 
 function StatCard({
   icon: Icon,
@@ -57,15 +58,31 @@ export function DashboardSection() {
   const presence = useSyncTask((s) => s.presence);
   const setSection = useSyncTask((s) => s.setSection);
 
+  // ── Hydration gate ──
+  // `isToday()` interprets timestamps in the local timezone, and the mock
+  // data's `created_at`/`completed_at`/`started_at` values are computed via
+  // `new Date(Date.now() - X)` at module-init time — which fires separately
+  // on the server (SSR) and on the client (hydration). If those two
+  // evaluations cross a date boundary (or sit in different TZs), the
+  // "is this today?" check returns different answers and React throws a
+  // hydration error. Defer all time-sensitive filtering to post-hydrate.
+  const hydrated = useHydrated();
+
   const myTasks = tasks.filter((t) => t.assigned_to === currentUser.id || t.created_by === currentUser.id);
-  const todayTasks = myTasks.filter((t) => t.due_date && isToday(parseISO(t.due_date)));
+  const todayTasks = hydrated
+    ? myTasks.filter((t) => t.due_date && isToday(parseISO(t.due_date)))
+    : [];
   const pending = myTasks.filter((t) => t.status !== "completed");
-  const completedToday = myTasks.filter((t) => t.status === "completed" && t.completed_at && isToday(new Date(t.completed_at)));
+  const completedToday = hydrated
+    ? myTasks.filter((t) => t.status === "completed" && t.completed_at && isToday(new Date(t.completed_at)))
+    : [];
   const openPool = tasks.filter((t) => t.assignment_mode === "open" && !t.assigned_to);
 
-  const focusToday = focusSessions
-    .filter((s) => s.started_at && isToday(new Date(s.started_at)))
-    .reduce((sum, s) => sum + s.duration_minutes, 0);
+  const focusToday = hydrated
+    ? focusSessions
+        .filter((s) => s.started_at && isToday(new Date(s.started_at)))
+        .reduce((sum, s) => sum + s.duration_minutes, 0)
+    : 0;
 
   const onlineMembers = teamMembers.filter((m) => presence[m.user_id]?.status === "online");
 

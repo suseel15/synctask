@@ -27,6 +27,7 @@ import {
 import { formatTimeAgo } from "@/lib/due-date";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useRealtimeSync } from "@/lib/realtime";
+import { useHydrated } from "@/lib/use-hydrated";
 
 interface NavItem {
   key: SectionKey;
@@ -58,6 +59,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // Hydration gate for `formatTimeAgo` calls in the notifications sheet —
+  // `Date.now()` differs between SSR and client, so render empty timestamps
+  // until hydrated. The notifications sheet itself is portaled and only
+  // mounts when opened, but the trigger button + unread count are in the
+  // top bar and DO render during SSR, so we still need this gate for any
+  // descendant that calls `formatTimeAgo`.
+  const hydrated = useHydrated();
 
   // ── Realtime subscriptions ──
   // Activates three Supabase Realtime channels (team_members, tasks,
@@ -169,7 +177,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               </p>
                             ) : null}
                             <p className="text-xs text-muted-foreground mt-1">
-                              {formatTimeAgo(n.created_at)}
+                              {hydrated ? formatTimeAgo(n.created_at) : ""}
                             </p>
                           </div>
                         </div>

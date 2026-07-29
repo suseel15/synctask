@@ -20,6 +20,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import type { ActionType } from "@/types";
+import { useHydrated } from "@/lib/use-hydrated";
 
 const ICONS: Record<ActionType, React.ComponentType<{ className?: string }>> = {
   task_created: Plus,
@@ -61,6 +62,9 @@ export function ActivityTimeline({ limit, height = "h-72" }: { limit?: number; h
   const activities = useSyncTask((s) => s.activities);
   const teamMembers = useSyncTask((s) => s.teamMembers);
   const currentUser = useSyncTask((s) => s.currentUser);
+  // `formatTimeAgo` uses `Date.now()` at render time, which differs between
+  // SSR and client. Render empty string until hydrated so SSR output matches.
+  const hydrated = useHydrated();
 
   const rows = (limit ? activities.slice(0, limit) : activities).map((a) => {
     const user = a.user ?? teamMembers.find((m) => m.user_id === a.user_id)?.user ?? currentUser;
@@ -97,7 +101,7 @@ export function ActivityTimeline({ limit, height = "h-72" }: { limit?: number; h
                     )}
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    {formatTimeAgo(a.created_at)}
+                    {hydrated ? formatTimeAgo(a.created_at) : ""}
                   </p>
                 </div>
                 <Icon className="size-4 text-muted-foreground mt-1.5 shrink-0" />

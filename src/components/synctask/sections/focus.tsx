@@ -12,6 +12,7 @@ import { Play, Square, CheckCircle2, Timer } from "lucide-react";
 import { formatMinutes } from "@/lib/due-date";
 import { isToday } from "date-fns";
 import { toast } from "sonner";
+import { useHydrated } from "@/lib/use-hydrated";
 
 const PRESETS = [25, 45, 60];
 
@@ -29,9 +30,15 @@ export function FocusSection() {
   const focusSessions = useSyncTask((s) => s.focusSessions);
   const recordFocusSession = useSyncTask((s) => s.recordFocusSession);
 
-  const totalMins = focusSessions
-    .filter((s) => s.started_at && isToday(new Date(s.started_at)))
-    .reduce((sum, s) => sum + s.duration_minutes, 0);
+  // Hydration gate — `isToday()` uses local TZ and the mock data's
+  // `started_at` is computed via `new Date(Date.now() - X)` at module init,
+  // which fires separately on server and client. Defer to post-hydrate so
+  // SSR HTML matches the first client render exactly.
+  const hydrated = useHydrated();
+  const todaySessions = hydrated
+    ? focusSessions.filter((s) => s.started_at && isToday(new Date(s.started_at)))
+    : [];
+  const totalMins = todaySessions.reduce((sum, s) => sum + s.duration_minutes, 0);
 
   const complete = (success: boolean) => {
     setRunning(false);
@@ -89,7 +96,7 @@ export function FocusSection() {
     <div className="space-y-4">
       <SectionHeader
         title="Focus Mode"
-        subtitle={`${formatMinutes(totalMins)} focused today · ${focusSessions.filter((s) => s.started_at && isToday(new Date(s.started_at))).length} session(s)`}
+        subtitle={`${formatMinutes(totalMins)} focused today · ${todaySessions.length} session(s)`}
       />
 
       {!running ? (

@@ -31,6 +31,17 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" suppressHydrationWarning>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
+        // Browser extensions (password managers, autofill, grammar checkers)
+        // commonly stamp interactive elements with non-deterministic attrs
+        // like `fdprocessedid`, `data-lp-treat`, etc. AFTER server render
+        // but BEFORE React hydrates. This shows up in the hydration diff
+        // as attribute-only mismatches on buttons. `suppressHydrationWarning`
+        // on <body> tells React to skip the strict text-content check for
+        // the entire subtree — recommended by the React docs for exactly
+        // this case. Real content mismatches (the actual hydration error
+        // class) are still caught and fixed separately by deferring
+        // time-sensitive computations to post-hydrate (see useHydrated).
+        suppressHydrationWarning
       >
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           {children}

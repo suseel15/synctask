@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { formatSmartDueDate, isOverdue } from "@/lib/due-date";
 import { useSyncTask } from "@/lib/store";
+import { useHydrated } from "@/lib/use-hydrated";
 
 function userInitials(name: string) {
   return name.split(" ").map((w) => w[0]).slice(0, 2).join("");
@@ -29,7 +30,15 @@ export function TaskCard({ task }: { task: Task }) {
   const teamMembers = useSyncTask((s) => s.teamMembers);
   const currentUser = useSyncTask((s) => s.currentUser);
 
-  const overdue = isOverdue(task.due_date, task.status);
+  // `isOverdue` and `formatSmartDueDate` both call `new Date()` internally,
+  // which differs between SSR and client (especially across timezones).
+  // During SSR / first client render, treat nothing as overdue and show
+  // the raw `due_date` string (already a stable YYYY-MM-DD from mock data).
+  const hydrated = useHydrated();
+
+  const overdue = hydrated ? isOverdue(task.due_date, task.status) : false;
+  const dueLabel = hydrated ? formatSmartDueDate(task.due_date) : (task.due_date ?? "No due date");
+
   const completed = task.status === "completed";
   const isMine = task.assigned_to === currentUser.id;
   const isUnclaimed = task.assignment_mode === "open" && !task.assigned_to;
@@ -69,7 +78,7 @@ export function TaskCard({ task }: { task: Task }) {
           <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
             <Badge variant="outline" className={cn("gap-1", overdue && "border-destructive text-destructive")}>
               <Clock className="size-3" />
-              {formatSmartDueDate(task.due_date)}
+              {dueLabel}
               {overdue && " · overdue"}
             </Badge>
 

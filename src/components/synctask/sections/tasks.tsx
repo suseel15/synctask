@@ -8,6 +8,7 @@ import { CreateTaskSheet } from "@/components/synctask/create-task-sheet";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
 import { isToday, parseISO, isPast } from "date-fns";
+import { useHydrated } from "@/lib/use-hydrated";
 
 type Filter = "all" | "today" | "pending" | "open_pool" | "overdue" | "completed";
 
@@ -19,11 +20,17 @@ export function TasksSection() {
   const myTasks = tasks.filter((t) => t.assigned_to === currentUser.id || t.created_by === currentUser.id);
   const openPool = tasks.filter((t) => t.assignment_mode === "open" && !t.assigned_to);
 
+  // Hydration gate — `isToday()`/`isPast()` depend on local TZ, so defer
+  // any filter that uses them to post-hydrate. Filters that don't depend
+  // on time (pending / completed / open_pool / all) are safe to run during
+  // SSR and produce identical output on server and client.
+  const hydrated = useHydrated();
+
   const filtered = (() => {
     switch (filter) {
-      case "today":     return myTasks.filter((t) => t.due_date && isToday(parseISO(t.due_date)) && t.status !== "completed");
+      case "today":     return hydrated ? myTasks.filter((t) => t.due_date && isToday(parseISO(t.due_date)) && t.status !== "completed") : [];
       case "pending":   return myTasks.filter((t) => t.status === "pending" || t.status === "in_progress");
-      case "overdue":   return myTasks.filter((t) => t.status === "overdue" || (t.due_date && isPast(parseISO(t.due_date)) && t.status !== "completed"));
+      case "overdue":   return hydrated ? myTasks.filter((t) => t.status === "overdue" || (t.due_date && isPast(parseISO(t.due_date)) && t.status !== "completed")) : [];
       case "completed": return myTasks.filter((t) => t.status === "completed");
       case "open_pool": return openPool;
       default:          return myTasks;

@@ -117,16 +117,20 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html, body {
+    height: 100%;
+  }
   body {
     @apply bg-background text-foreground;
     -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
   }
   /* Safe-area aware bottom nav for mobile devices (Capacitor) */
   .pb-safe {
-    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.25rem);
   }
   .pt-safe {
-    padding-top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
+    padding-top: calc(env(safe-area-inset-top, 0px) + 0.25rem);
   }
   /* Hide scrollbars on horizontal scroll containers */
   .no-scrollbar::-webkit-scrollbar { display: none; }

@@ -66,9 +66,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const modeLabel = mode === "team" ? "Team Mode" : mode === "duo" ? "Duo Mode" : "Solo Mode";
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      {/* Top bar — fixed, mobile-first */}
-      <header className="sticky top-0 z-30 bg-background/95 backdrop-blur border-b border-border">
+    <div className="h-[100dvh] flex flex-col bg-background overflow-hidden">
+      {/* Top bar — shrink-0 so it never collapses */}
+      <header className="shrink-0 z-30 bg-background/95 backdrop-blur border-b border-border">
         <div className="max-w-2xl mx-auto flex items-center justify-between px-3 sm:px-4 h-14">
           {/* Left: logo + Team chip */}
           <div className="flex items-center gap-2 min-w-0">
@@ -188,14 +188,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Main scrollable content */}
-      <main className="flex-1 max-w-2xl w-full mx-auto px-3 sm:px-4 pb-24 pt-4">
-        {children}
+      {/* Main scrollable content — flex-1 so it fills available space,
+          overflow-y-auto so only this region scrolls (not the whole page).
+          Using dvh on the parent + flex-1 here keeps the bottom nav always
+          visible above the mobile browser's UI bar. */}
+      <main className="flex-1 overflow-y-auto overscroll-contain">
+        <div className="max-w-2xl w-full mx-auto px-3 sm:px-4 pt-4 pb-6">
+          {children}
+        </div>
       </main>
 
-      {/* Bottom navigation — fixed 5-item grid.
-          Always visible, always tappable, fits >=320px screens. */}
-      <nav className="fixed bottom-0 inset-x-0 z-30 bg-background/95 backdrop-blur border-t border-border pb-safe">
+      {/* Bottom navigation — shrink-0 so it always stays visible at the
+          bottom of the flex column. No position:fixed (which gets covered
+          by mobile browser chrome). 5-item grid fits >=320px screens. */}
+      <nav className="shrink-0 z-30 bg-background/95 backdrop-blur border-t border-border pb-safe">
         <div className="max-w-2xl mx-auto grid grid-cols-5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;

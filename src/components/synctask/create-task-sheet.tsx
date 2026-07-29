@@ -19,13 +19,40 @@ import { Calendar } from "@/components/ui/calendar";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Plus, Calendar as CalIcon } from "lucide-react";
+import { Plus, Calendar as CalIcon, UserPlus } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { formatSmartDueDate } from "@/lib/due-date";
 import type { TaskType, AssignmentMode } from "@/types";
 import { toast } from "sonner";
 
-export function CreateTaskSheet() {
+interface CreateTaskSheetProps {
+  /**
+   * Optional prop that pre-selects a member when the sheet opens. Used by
+   * the Admin Workload tab's per-member "Assign task" button so the admin
+   * can launch the sheet already scoped to a specific person.
+   *
+   * The prop is just the user_id; the sheet translates it into the right
+   * Select value and forces assignment_mode = "assigned" on open.
+   */
+  presetAssignedTo?: string;
+  /**
+   * Optional trigger label override. Default is "New task" (with a Plus
+   * icon). When the sheet is launched from an admin's per-member row, the
+   * caller passes "Assign task" so the button reads more contextually.
+   */
+  triggerLabel?: string;
+  triggerVariant?: "default" | "outline" | "secondary" | "ghost";
+  triggerSize?: "default" | "sm" | "lg" | "icon";
+  triggerClassName?: string;
+}
+
+export function CreateTaskSheet({
+  presetAssignedTo,
+  triggerLabel = "New task",
+  triggerVariant = "default",
+  triggerSize = "sm",
+  triggerClassName = "gap-1",
+}: CreateTaskSheetProps) {
   const createTask = useSyncTask((s) => s.createTask);
   const teamMembers = useSyncTask((s) => s.teamMembers);
   const mode = useSyncTask((s) => s.mode);
@@ -35,6 +62,16 @@ export function CreateTaskSheet() {
   const [type, setType] = useState<TaskType>("shared");
   const [assignmentMode, setAssignmentMode] = useState<AssignmentMode>("assigned");
   const [assignedTo, setAssignedTo] = useState<string>("");
+
+  // When the sheet opens with a preset member, lock it into Assigned mode
+  // and pre-select that member so the admin doesn't have to.
+  const handleOpenChange = (next: boolean) => {
+    if (next && presetAssignedTo) {
+      setAssignmentMode("assigned");
+      setAssignedTo(presetAssignedTo);
+    }
+    setOpen(next);
+  };
 
   const reset = () => {
     setTitle("");
@@ -63,19 +100,37 @@ export function CreateTaskSheet() {
 
   const memberOptions = teamMembers.filter((m) => m.role === "member");
 
+  // If a preset member was passed in, show their name in the trigger label
+  // so the admin can see at a glance who they're about to assign to.
+  const presetMemberName = presetAssignedTo
+    ? teamMembers.find((m) => m.user_id === presetAssignedTo)?.user?.display_name
+    : undefined;
+
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetTrigger asChild>
-        <Button size="sm" className="gap-1">
-          <Plus className="size-4" />
-          New task
+        <Button
+          variant={triggerVariant}
+          size={triggerSize}
+          className={triggerClassName}
+        >
+          {presetAssignedTo ? (
+            <UserPlus className="size-4" />
+          ) : (
+            <Plus className="size-4" />
+          )}
+          {presetMemberName ? `Assign to ${presetMemberName.split(" ")[0]}` : triggerLabel}
         </Button>
       </SheetTrigger>
       <SheetContent className="w-full sm:max-w-md flex flex-col">
         <SheetHeader>
-          <SheetTitle>New task</SheetTitle>
+          <SheetTitle>
+            {presetMemberName ? `Assign task to ${presetMemberName}` : "New task"}
+          </SheetTitle>
           <SheetDescription>
-            Should take under 10 seconds. No description or priority needed.
+            {presetMemberName
+              ? `This task will be assigned to ${presetMemberName}. Adjust the due date or change the assignee below.`
+              : "Should take under 10 seconds. No description or priority needed."}
           </SheetDescription>
         </SheetHeader>
 

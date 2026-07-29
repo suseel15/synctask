@@ -24,3 +24,44 @@ Stage Summary:
 Files changed:
 - `next.config.ts` — added `devIndicators: false`
 - `src/components/synctask/app-shell.tsx` — redesigned `<nav>` block (~85 lines)
+
+---
+Task ID: admin-assign-tasks-1
+Agent: main
+Task: User asked "admin assign task for the team members" — surface a clear admin-driven task-assignment flow.
+
+Work Log:
+- Inspected existing `CreateTaskSheet.tsx` — it already supported assign-to-member (Team Mode → Assignment = Assigned → Select dropdown), but the trigger was only exposed in the Home / Tasks / Team sections, NOT in the Admin section.
+- Inspected `AdminSection` (`sections/admin.tsx`) — Workload tab showed summary stats + open pool, but had no per-member assignment entry point.
+- Refactored `CreateTaskSheet` to accept optional props:
+  • `presetAssignedTo` — user_id to pre-select (forces Assigned mode + pre-fills the Select)
+  • `triggerLabel`, `triggerVariant`, `triggerSize`, `triggerClassName` — let callers contextualise the trigger button
+  • `handleOpenChange` — applies the preset when the sheet opens
+  • Sheet title + description now contextualised ("Assign task to Priya Patel")
+- Added `AdminAssignPanel` component to the Admin Workload tab:
+  • Lists every active team member (excludes admin)
+  • Each row shows: avatar with presence dot, name, workload summary (Free / Working · N open / Busy · N open), and an outline "Assign to [first name]" button
+  • Tapping the row's avatar/name opens that member's Health detail (existing flow, unchanged)
+  • Tapping the "Assign" button opens `CreateTaskSheet` pre-scoped to that member
+- Added an `action={<CreateTaskSheet triggerLabel="Assign task" />}` to the Admin SectionHeader so there's also a generic "Assign task" CTA at the top (admin can pick the assignee inside the sheet).
+- Verified end-to-end via headless browser:
+  1. Admin taps bottom-nav Admin → Workload tab → sees "Assign tasks" section with 5 member rows
+  2. Admin taps "Assign to Priya" → sheet opens pre-scoped (title: "Assign task to Priya Patel", mode = Assigned, assignee dropdown pre-filled)
+  3. Admin types "Write Q3 launch announcement" → taps "Create task"
+  4. Task appears in Admin Task History (Priya as assignee) and Tasks section
+  5. Toast confirms creation
+
+Stage Summary:
+- Admin now has two assignment entry points:
+  1. Header button "Assign task" (generic — pick assignee in sheet)
+  2. Per-member "Assign to [name]" buttons in the Workload tab (one-tap scoped)
+- Reused the existing `createTask` store action — no schema or RLS changes needed (admin's `created_by` is automatically set to the current user; `assigned_to` flows through unchanged).
+- Per-member Assign button shows live workload context (Free/Working/Busy + open count) so admin can make informed decisions before assigning.
+- Mobile-first: rows are 56px tall (thumb-reachable), Assign button is a 32px-tall outline button on the right edge (thumb zone).
+- Final screenshots:
+  • `/home/z/my-project/download/synctask-admin-assign-tasks.png` — Admin Workload tab with per-member Assign buttons
+  • `/home/z/my-project/download/synctask-admin-assign-sheet.png` — Assign sheet pre-scoped to Priya
+
+Files changed:
+- `src/components/synctask/create-task-sheet.tsx` — added props (presetAssignedTo, triggerLabel/Variant/Size/ClassName), `handleOpenChange`, dynamic sheet title/description
+- `src/components/synctask/sections/admin.tsx` — added `CreateTaskSheet` import, `ListChecks`/`UserPlus` icons, `AdminAssignPanel` component (~95 lines), wired into SectionHeader action + Workload tab

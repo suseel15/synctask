@@ -13,6 +13,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Progress } from "@/components/ui/progress";
 import { ConsentBadge } from "@/components/synctask/consent-badge";
+import { CreateTaskSheet } from "@/components/synctask/create-task-sheet";
 import { formatMinutes, formatSmartDueDate, formatTimeAgo } from "@/lib/due-date";
 import {
   PieChart, Pie, Cell, ResponsiveContainer,
@@ -21,6 +22,7 @@ import {
 import {
   ArrowLeft, CheckCircle2, Clock, Search, ShieldCheck, ShieldOff,
   Smartphone, Unlock, Timer, AlertTriangle, Loader2, Sparkles,
+  UserPlus, ListChecks,
 } from "lucide-react";
 import { isPast, parseISO } from "date-fns";
 import type { TeamMember } from "@/types";
@@ -117,6 +119,10 @@ export function AdminSection() {
       <SectionHeader
         title="Admin Dashboard"
         subtitle="Team oversight — usage views are consent-gated."
+        // Admin-only entry point for assigning tasks. Opens the same
+        // CreateTaskSheet used elsewhere, but contextualised for the admin
+        // flow (label says "Assign task" with a UserPlus icon).
+        action={<CreateTaskSheet triggerLabel="Assign task" />}
       />
 
       <SubTabs active={tab} onTab={setTab} />
@@ -124,6 +130,12 @@ export function AdminSection() {
       {tab === "workload" && (
         <>
           <AdminSummaryStats />
+          {/* ── Per-member assign panel ──
+              Lists every active member with their current workload + a
+              one-tap "Assign" button that opens CreateTaskSheet pre-scoped
+              to that member. This is the primary admin action requested
+              by the spec: "admin assigns task for team members". */}
+          <AdminAssignPanel onOpenMember={openMemberHealth} />
           <AdminOpenPool onOpenMember={openMemberHealth} />
         </>
       )}
@@ -145,6 +157,108 @@ export function AdminSection() {
 
       {tab === "history" && (
         <AdminTaskHistory onOpenMember={openMemberHealth} />
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Admin Assign Panel — primary entry point for "admin assigns a task to a
+// team member". Shows every active member (excluding the admin themselves)
+// with their current workload, # of open tasks, and a per-row "Assign"
+// button that opens CreateTaskSheet pre-scoped to that member.
+// ---------------------------------------------------------------------------
+function AdminAssignPanel({ onOpenMember }: { onOpenMember: (id: string) => void }) {
+  const teamMembers = useSyncTask((s) => s.teamMembers);
+  const tasks = useSyncTask((s) => s.tasks);
+  const presence = useSyncTask((s) => s.presence);
+
+  const members = teamMembers.filter((m) => m.role === "member" && m.status === "active");
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-2">
+        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">
+          <ListChecks className="size-3.5" />
+          Assign tasks
+        </h2>
+        <Badge variant="secondary">{members.length} members</Badge>
+      </div>
+
+      {members.length === 0 ? (
+        <Card className="p-6 text-center text-sm text-muted-foreground">
+          No active members to assign tasks to.
+        </Card>
+      ) : (
+        <div className="space-y-2">
+          {members.map((m) => {
+            // Count this member's currently-open tasks (assigned, not completed)
+            const openTasks = tasks.filter(
+              (t) => t.assigned_to === m.user_id && t.status !== "completed"
+            );
+            const working = openTasks.some((t) => t.working_on_it);
+            const p = presence[m.user_id];
+            const workloadLabel = openTasks.length === 0
+              ? "Free"
+              : working
+                ? `Working · ${openTasks.length} open`
+                : `Busy · ${openTasks.length} open`;
+
+            return (
+              <Card key={m.id} className="p-3">
+                <div className="flex items-center gap-3">
+                  {/* Avatar with presence dot */}
+                  <button
+                    onClick={() => onOpenMember(m.user_id)}
+                    className="relative shrink-0"
+                    aria-label={`Open ${m.user?.display_name}'s health`}
+                    disabled={!m.monitoring_consent}
+                  >
+                    <Avatar className="size-10">
+                      <AvatarFallback className="bg-primary/15 text-primary text-xs">
+                        {initials(m.user?.display_name ?? "?")}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-background ${
+                        p?.status === "online" ? "bg-primary" :
+                        p?.status === "away" ? "bg-yellow-500" : "bg-muted-foreground/40"
+                      }`}
+                    />
+                  </button>
+
+                  {/* Name + workload summary */}
+                  <button
+                    onClick={() => onOpenMember(m.user_id)}
+                    disabled={!m.monitoring_consent}
+                    className="flex-1 min-w-0 text-left"
+                  >
+                    <div className="font-medium text-sm truncate">{m.user?.display_name}</div>
+                    <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                      <span
+                        className={cn(
+                          "size-1.5 rounded-full",
+                          openTasks.length === 0 ? "bg-primary" : working ? "bg-yellow-500" : "bg-orange-500"
+                        )}
+                      />
+                      {workloadLabel}
+                    </div>
+                  </button>
+
+                  {/* Per-member Assign button — opens CreateTaskSheet
+                      pre-scoped to this member. */}
+                  <CreateTaskSheet
+                    presetAssignedTo={m.user_id}
+                    triggerLabel="Assign"
+                    triggerVariant="outline"
+                    triggerSize="sm"
+                    triggerClassName="h-8 px-3 text-xs shrink-0 gap-1"
+                  />
+                </div>
+              </Card>
+            );
+          })}
+        </div>
       )}
     </div>
   );

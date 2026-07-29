@@ -51,6 +51,17 @@ function Button({
     <Comp
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
+      // ── Browser-extension resilience ──
+      // Autofill / privacy extensions (Bitwarden, 1Password, LastPass,
+      // DuckDuckGo, etc.) stamp interactive elements with non-deterministic
+      // attributes (`fdprocessedid`, `data-lp-treat`, `data-bitwarden-*`)
+      // AFTER the server sends the HTML but BEFORE React hydrates. React
+      // then sees attributes in the DOM that it never produced and emits a
+      // hydration warning. `suppressHydrationWarning` is the React team's
+      // documented workaround for exactly this case — it only suppresses
+      // attribute mismatches on THIS element (not children, not text content),
+      // so real hydration errors elsewhere are still caught.
+      suppressHydrationWarning
       {...props}
     />
   )

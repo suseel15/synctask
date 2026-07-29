@@ -61,6 +61,8 @@ export function TaskCard({ task }: { task: Task }) {
           onClick={() => !completed && complete(task.id)}
           disabled={completed}
           aria-label={completed ? "Completed" : "Mark complete"}
+          // Browser-extension resilience — see Button.tsx for rationale.
+          suppressHydrationWarning
           className={cn(
             "size-6 rounded-full border-2 grid place-items-center shrink-0 mt-0.5 transition-colors",
             completed

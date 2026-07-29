@@ -93,6 +93,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => setSection("dashboard")}
               className="size-8 rounded-lg bg-primary text-primary-foreground grid place-items-center font-bold shrink-0"
               aria-label="Home"
+              // Browser-extension resilience — see Button.tsx for rationale.
+              suppressHydrationWarning
             >
               S
             </button>
@@ -105,6 +107,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   : "bg-secondary text-secondary-foreground border-transparent hover:bg-accent"
               )}
               aria-label="Open team"
+              suppressHydrationWarning
             >
               <Users className="size-3.5" />
               <span className="hidden xs:inline">{modeLabel}</span>
@@ -198,6 +201,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   : "bg-primary/15 text-primary"
               )}
               aria-label="Open profile"
+              suppressHydrationWarning
             >
               {initials}
             </button>
@@ -271,6 +275,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   )}
                   aria-current={active ? "page" : undefined}
                   aria-label={item.label}
+                  suppressHydrationWarning
                 >
                   {/* Active pill — sits behind icon + label so the whole
                       tap target reads as one "selected" surface. */}

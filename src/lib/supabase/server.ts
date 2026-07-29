@@ -6,11 +6,13 @@
 // is not bundled into client JS.
 //
 // Use cases:
+//   - /api/ai/missed-task: fetches a consenting member's app_usage rows
+//     server-side (RLS would normally block admins from reading members'
+//     rows directly via the browser client; the service-role key bypasses
+//     RLS, but the route re-verifies monitoring_consent = true before
+//     returning any data to the AI)
 //   - Scheduled jobs (e.g. midnight archiving of usage_snapshots →
 //     daily_usage_archive) that run with no user session
-//   - Admin-privileged writes (e.g. admin revoking a member's monitoring
-//     consent — the admin's own session RLS would let them do this, but the
-//     service_role provides a guaranteed path)
 //   - Internal data migrations / backfills
 //
 // For all user-scoped reads/writes, prefer lib/supabase/client.ts which
@@ -20,6 +22,19 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+const PLACEHOLDER_URL_TOKENS = ["your-project-ref", "example.supabase.co"];
+const PLACEHOLDER_KEY_TOKENS = ["your-anon-public-key", "your-service-role-key", "your-gemini-api-key"];
+
+function isRealValue(v?: string, placeholders: string[] = []): boolean {
+  if (!v) return false;
+  const trimmed = v.trim();
+  if (!trimmed) return false;
+  return !placeholders.some((p) => trimmed.toLowerCase().includes(p.toLowerCase()));
+}
+
+export const isServiceRoleConfigured =
+  isRealValue(url, PLACEHOLDER_URL_TOKENS) && isRealValue(serviceRoleKey, PLACEHOLDER_KEY_TOKENS);
 
 let _client: SupabaseClient | null = null;
 
@@ -36,9 +51,9 @@ export function getServerClient(): SupabaseClient | null {
       "Use lib/supabase/client.ts instead."
     );
   }
-  if (!url || !serviceRoleKey) return null;
+  if (!isServiceRoleConfigured) return null;
   if (!_client) {
-    _client = createClient(url, serviceRoleKey, {
+    _client = createClient(url as string, serviceRoleKey as string, {
       auth: {
         // The service-role key doesn't need session persistence — it bypasses
         // auth entirely.
@@ -51,5 +66,3 @@ export function getServerClient(): SupabaseClient | null {
 }
 
 export const serverSupabase = getServerClient();
-
-export const isServiceRoleConfigured = Boolean(url && serviceRoleKey);

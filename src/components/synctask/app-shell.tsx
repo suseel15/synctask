@@ -28,6 +28,7 @@ import { formatTimeAgo } from "@/lib/due-date";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useRealtimeSync } from "@/lib/realtime";
 import { useHydrated } from "@/lib/use-hydrated";
+import { useBootstrapSession } from "@/lib/use-bootstrap-session";
 
 interface NavItem {
   key: SectionKey;
@@ -66,6 +67,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // top bar and DO render during SSR, so we still need this gate for any
   // descendant that calls `formatTimeAgo`.
   const hydrated = useHydrated();
+
+  // ── Live-mode auth bootstrap ──
+  // Checks supabase.auth.getUser() on mount; if there's a session, hydrates
+  // the store from live Supabase rows. If not, sets authRequired=true and
+  // AuthScreen mounts (handled in page.tsx). In DEMO MODE this is a no-op.
+  useBootstrapSession();
 
   // ── Realtime subscriptions ──
   // Activates three Supabase Realtime channels (team_members, tasks,

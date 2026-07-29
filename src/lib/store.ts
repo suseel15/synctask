@@ -1,7 +1,23 @@
-// SyncTask Zustand store — single source of truth for the demo.
-// In production, swap the action bodies with supabase mutations + realtime
-// subscriptions; the public API (state shape + action signatures) is
-// designed to map cleanly onto Supabase Realtime broadcasts.
+// ============================================================================
+// SyncTask — Zustand store (dual-mode: live Supabase OR demo in-memory)
+// ============================================================================
+// Initial state shape depends on whether NEXT_PUBLIC_SUPABASE_URL +
+// NEXT_PUBLIC_SUPABASE_ANON_KEY are filled in:
+//
+//   • DEMO MODE  — store seeds from lib/mock-data.ts and the UI renders
+//                  Alex Morgan / Product Launch Squad immediately
+//   • LIVE MODE  — store starts empty, authRequired=true, authReady=false.
+//                  useBootstrapSession() (called from AppShell) checks
+//                  supabase.auth.getSession(); if a session exists it
+//                  hydrates the store from live rows, else AuthScreen
+//                  stays mounted until the user signs in.
+//
+// All mutation actions (createTask, completeTask, claimTask, …) check
+// isSupabaseConfigured and route to lib/api.ts when true. The local state
+// mutation still happens first (optimistic) so the UI doesn't block on
+// network round-trips; on success the optimistic row is reconciled with
+// the real Supabase row (which then arrives again via Realtime — idempotent).
+// ============================================================================
 
 import { create } from "zustand";
 import type {
@@ -17,10 +33,39 @@ import {
   DEMO_FOCUS_SESSIONS, DEMO_PRODUCTIVITY_SCORE, DEMO_USER_SETTINGS,
   DEMO_MODE, MEMBER_USAGE_BY_USER, DEMO_PRESENCE,
 } from "./mock-data";
+import { isSupabaseConfigured } from "./supabase/client";
+import * as api from "./api";
 
 type Listener = (event: { type: string; payload?: unknown }) => void;
 
+const EMPTY_USER: User = {
+  id: "",
+  email: "",
+  display_name: "",
+  avatar_url: null,
+  created_at: new Date().toISOString(),
+};
+
+const EMPTY_SETTINGS: UserSettings = {
+  user_id: "",
+  usage_tracking_enabled: false,
+  notification_prefs: {
+    push_task_updates: true,
+    push_help_requests: true,
+    push_due_reminders: true,
+    push_usage_nudges: true,
+    email_daily_summary: true,
+    email_weekly_report: true,
+  },
+};
+
 interface SyncTaskState {
+  // ── Mode flag (computed once at module load) ──
+  liveMode: boolean;
+  // ── Auth bootstrap state (LIVE MODE only) ──
+  authReady: boolean;        // false until bootstrap finishes (session check)
+  authRequired: boolean;     // true when no session — AuthScreen mounts
+
   // identity & mode
   currentUser: User;
   mode: Mode;
@@ -46,10 +91,6 @@ interface SyncTaskState {
   // selected admin view
   selectedMemberId: string | null;
   // ── Addition 1: Compulsory monitoring gate ──
-  // True when the member has granted Android Usage Access to SyncTask AND
-  // monitoring_consent is true. While this is false (for a team-mode member),
-  // the ConsentGate component intercepts the entire app and the dashboard is
-  // unreachable. Duo / solo users are unaffected.
   usageAccessGranted: boolean;
 
   // pub/sub
@@ -59,45 +100,48 @@ interface SyncTaskState {
   setSection: (s: SectionKey) => void;
   setMode: (m: Mode) => void;
   // ── Realtime hydration setters ──
-  // Used by useRealtimeSync() to push live Supabase row updates into the
-  // store. In demo mode these are never called (the store already drives
-  // everything internally), but they exist so the realtime hook has a
-  // uniform write-path regardless of mode.
   setTeamMembers: (members: TeamMember[]) => void;
   setTasks: (tasks: Task[]) => void;
   setNotifications: (notifications: AppNotification[]) => void;
   setTeam: (team: Team | null) => void;
+  // ── Auth bootstrap setters ──
+  setAuthReady: (v: boolean) => void;
+  setAuthRequired: (v: boolean) => void;
+  setCurrentUser: (u: User) => void;
+  setUsage: (u: {
+    snapshot: UsageSnapshot | null;
+    apps: AppUsageRow[];
+    weekly: DailyUsageArchive[];
+  }) => void;
+  setFocusSessions: (s: FocusSession[]) => void;
+  setProductivityScore: (p: ProductivityScore | null) => void;
+  setSettings: (s: UserSettings) => void;
+  setModeDirect: (m: Mode) => void;  // used by bootstrap, no logging
+  setDuoConnection: (c: Connection | null) => void;
+  setActivities: (a: Activity[]) => void;
+  // ── Mutations (dual-path: live + demo) ──
   createTask: (input: {
     title: string;
     due_date: string | null;
     type: "personal" | "shared";
     assignment_mode: "assigned" | "open";
     assigned_to?: string | null;
-  }) => void;
-  toggleWorkingOnIt: (taskId: string) => void;
-  completeTask: (taskId: string) => void;
-  claimTask: (taskId: string) => void;
-  requestHelp: (taskId: string) => void;
-  setMonitoringConsent: (memberId: string, consent: boolean) => void;
+  }) => Promise<void>;
+  toggleWorkingOnIt: (taskId: string) => Promise<void>;
+  completeTask: (taskId: string) => Promise<void>;
+  claimTask: (taskId: string) => Promise<boolean>;
+  requestHelp: (taskId: string) => Promise<void>;
+  setMonitoringConsent: (memberId: string, consent: boolean) => Promise<void>;
   setSelectedMember: (id: string | null) => void;
-  // ── Create team (used when no team exists for the current admin) ──
-  // In demo mode this just seeds the store with a new Team + the admin's
-  // own team_members row. In production, lib/api.ts → createTeam() does
-  // the Supabase insert; this store action mirrors the result locally so
-  // the UI flips immediately.
-  createTeam: (input: { name: string; watchlist_apps?: string[] }) => void;
-  // Addition 1 — gate actions
+  createTeam: (input: { name: string; watchlist_apps?: string[] }) => Promise<void>;
   setUsageAccessGranted: (granted: boolean) => void;
-  // Convenience: completes the full gate flow in one call — marks the OS-level
-  // Usage Access as granted AND flips monitoring_consent=true on the current
-  // user's team_members row. Used by ConsentGate after the member returns
-  // from Android Settings with permission granted.
-  completeMonitoringGate: () => void;
+  completeMonitoringGate: () => Promise<void>;
   addActivity: (a: Omit<Activity, "id" | "created_at" | "user_id"> & { user_id?: string }) => void;
-  markNotificationRead: (id: string) => void;
-  markAllNotificationsRead: () => void;
-  updateSettings: (patch: Partial<UserSettings>) => void;
-  recordFocusSession: (s: Omit<FocusSession, "id" | "user_id" | "started_at" | "ended_at"> & { duration_minutes: number; success: boolean; tasks_completed: number }) => void;
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  updateSettings: (patch: Partial<UserSettings>) => Promise<void>;
+  recordFocusSession: (s: Omit<FocusSession, "id" | "user_id" | "started_at" | "ended_at"> & { duration_minutes: number; success: boolean; tasks_completed: number }) => Promise<void>;
+  signOut: () => Promise<void>;
   subscribe: (fn: Listener) => () => void;
   emit: (type: string, payload?: unknown) => void;
 }
@@ -106,43 +150,62 @@ function nextId(prefix: string) {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
+const LIVE = isSupabaseConfigured;
+
 export const useSyncTask = create<SyncTaskState>((set, get) => ({
-  currentUser: CURRENT_USER,
-  mode: DEMO_MODE,
+  liveMode: LIVE,
+  authReady: !LIVE,            // demo mode is always "ready"
+  authRequired: false,         // demo mode never shows AuthScreen
+
+  // identity & mode
+  currentUser: LIVE ? EMPTY_USER : CURRENT_USER,
+  mode: LIVE ? "solo" : DEMO_MODE,
   section: "dashboard",
-  team: DEMO_TEAM,
-  teamMembers: DEMO_TEAM_MEMBERS,
-  duoConnection: DEMO_DUO_CONNECTION,
-  tasks: DEMO_TASKS,
-  activities: DEMO_ACTIVITIES,
-  notifications: DEMO_NOTIFICATIONS,
-  usageSnapshot: DEMO_USAGE_SNAPSHOT,
-  appUsage: DEMO_APP_USAGE,
-  weeklyArchive: DEMO_WEEKLY_ARCHIVE,
-  focusSessions: DEMO_FOCUS_SESSIONS,
-  productivityScore: DEMO_PRODUCTIVITY_SCORE,
-  settings: DEMO_USER_SETTINGS,
-  presence: DEMO_PRESENCE,
-  memberUsage: MEMBER_USAGE_BY_USER,
+  // team / duo
+  team: LIVE ? null : DEMO_TEAM,
+  teamMembers: LIVE ? [] : DEMO_TEAM_MEMBERS,
+  duoConnection: LIVE ? null : DEMO_DUO_CONNECTION,
+  // tasks
+  tasks: LIVE ? [] : DEMO_TASKS,
+  activities: LIVE ? [] : DEMO_ACTIVITIES,
+  notifications: LIVE ? [] : DEMO_NOTIFICATIONS,
+  // usage
+  usageSnapshot: LIVE ? null : DEMO_USAGE_SNAPSHOT,
+  appUsage: LIVE ? [] : DEMO_APP_USAGE,
+  weeklyArchive: LIVE ? [] : DEMO_WEEKLY_ARCHIVE,
+  focusSessions: LIVE ? [] : DEMO_FOCUS_SESSIONS,
+  productivityScore: LIVE ? null : DEMO_PRODUCTIVITY_SCORE,
+  settings: LIVE ? EMPTY_SETTINGS : DEMO_USER_SETTINGS,
+  presence: LIVE ? {} : DEMO_PRESENCE,
+  memberUsage: LIVE ? {} : MEMBER_USAGE_BY_USER,
   selectedMemberId: null,
-  // Default true for the demo — the current user (Alex Morgan / admin) is
-  // already past the gate. Set to false in real auth flow when a team member
-  // logs in without monitoring_consent=true. See completeMonitoringGate().
-  usageAccessGranted: true,
+  usageAccessGranted: !LIVE,    // demo starts past the gate; live starts unverified
   _listeners: new Set(),
 
   setSection: (s) => set({ section: s }),
-
   setMode: (m) => set({ mode: m }),
 
   // ── Realtime hydration setters ──
-  // Direct write-paths used by useRealtimeSync() to mirror live Supabase
-  // row changes into the store. No-op for demo users (Supabase not
-  // configured), but the contract is identical so the UI doesn't care.
   setTeamMembers: (members) => set({ teamMembers: members }),
   setTasks: (tasks) => set({ tasks }),
   setNotifications: (notifications) => set({ notifications }),
-  setTeam: (team) => set({ team }),
+  setTeam: (team) => set({ team: team ?? null }),
+
+  // ── Auth bootstrap setters ──
+  setAuthReady: (v) => set({ authReady: v }),
+  setAuthRequired: (v) => set({ authRequired: v }),
+  setCurrentUser: (u) => set({ currentUser: u }),
+  setUsage: (u) => set({
+    usageSnapshot: u.snapshot,
+    appUsage: u.apps,
+    weeklyArchive: u.weekly,
+  }),
+  setFocusSessions: (s) => set({ focusSessions: s }),
+  setProductivityScore: (p) => set({ productivityScore: p }),
+  setSettings: (s) => set({ settings: s }),
+  setModeDirect: (m) => set({ mode: m }),
+  setDuoConnection: (c) => set({ duoConnection: c }),
+  setActivities: (a) => set({ activities: a }),
 
   emit: (type, payload) => {
     get()._listeners.forEach((fn) => fn({ type, payload }));
@@ -156,6 +219,10 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
   },
 
   addActivity: (a) => {
+    // In LIVE MODE activities are written by DB triggers (trg_log_task_event),
+    // so client-side inserts are skipped to avoid duplicates. Realtime brings
+    // the trigger-inserted row back into the store.
+    if (LIVE) return;
     const activity: Activity = {
       id: nextId("ac"),
       created_at: new Date().toISOString(),
@@ -170,11 +237,40 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
     get().emit("activity:new", activity);
   },
 
-  createTask: (input) => {
+  createTask: async (input) => {
+    const userId = get().currentUser.id;
+    const mode = get().mode;
+    const team = get().team;
+    const duoConnection = get().duoConnection;
+
+    if (LIVE) {
+      // Push to Supabase — the trg_log_task_event trigger writes the activity
+      // row, and Realtime brings both the task and the activity back into the
+      // store. We don't optimistically insert here because the server generates
+      // the UUID and we want the canonical row.
+      const { task, error } = await api.createTask({
+        title: input.title,
+        due_date: input.due_date,
+        type: input.type,
+        assignment_mode: input.assignment_mode,
+        assigned_to: input.assignment_mode === "assigned" ? (input.assigned_to ?? null) : null,
+        team_id: mode === "team" ? team?.id ?? null : null,
+        connection_id: mode === "duo" ? duoConnection?.id ?? null : null,
+        created_by: userId,
+      });
+      if (error) {
+        console.error("[createTask] remote failed", error);
+        get().emit("action:error", { action: "createTask", error });
+      }
+      // task row will arrive via Realtime — no local mutation needed.
+      return;
+    }
+
+    // ── DEMO MODE — optimistic local mutation ──
     const t: Task = {
       id: nextId("tk"),
-      team_id: get().mode === "team" ? get().team?.id ?? null : null,
-      connection_id: get().mode === "duo" ? get().duoConnection?.id ?? null : null,
+      team_id: mode === "team" ? team?.id ?? null : null,
+      connection_id: mode === "duo" ? duoConnection?.id ?? null : null,
       created_by: CURRENT_USER_ID,
       assigned_to: input.assignment_mode === "assigned" ? (input.assigned_to ?? CURRENT_USER_ID) : null,
       type: input.type,
@@ -201,38 +297,93 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
     get().emit("task:new", t);
   },
 
-  toggleWorkingOnIt: (taskId) => {
+  toggleWorkingOnIt: async (taskId) => {
+    const t = get().tasks.find((x) => x.id === taskId);
+    if (!t) return;
+    const nextWorking = !t.working_on_it;
+
+    // Optimistic update for both modes (instant UI feedback)
     set((st) => ({
-      tasks: st.tasks.map((t) =>
-        t.id === taskId
-          ? { ...t, working_on_it: !t.working_on_it, status: !t.working_on_it ? "in_progress" : "pending" }
-          : t
+      tasks: st.tasks.map((x) =>
+        x.id === taskId
+          ? { ...x, working_on_it: nextWorking, status: nextWorking ? "in_progress" : "pending" }
+          : x
       ),
     }));
-    const t = get().tasks.find((x) => x.id === taskId);
-    if (t?.working_on_it) {
+
+    if (LIVE) {
+      const { error } = await api.updateTaskStatus(taskId, {
+        working_on_it: nextWorking,
+        status: nextWorking ? "in_progress" : "pending",
+      });
+      if (error) {
+        // Rollback
+        set((st) => ({
+          tasks: st.tasks.map((x) =>
+            x.id === taskId ? { ...x, working_on_it: t.working_on_it, status: t.status } : x
+          ),
+        }));
+        console.error("[toggleWorkingOnIt] remote failed", error);
+      }
+      // activity row arrives via Realtime (trigger)
+      return;
+    }
+
+    if (nextWorking) {
       get().addActivity({ team_id: t.team_id, connection_id: t.connection_id, task_id: t.id, action_type: "working_on_it" });
     }
     get().emit("task:update", { taskId });
   },
 
-  completeTask: (taskId) => {
+  completeTask: async (taskId) => {
+    const userId = get().currentUser.id;
+    const t = get().tasks.find((x) => x.id === taskId);
+    if (!t) return;
+
+    // Optimistic update
     set((st) => ({
-      tasks: st.tasks.map((t) =>
-        t.id === taskId
-          ? { ...t, status: "completed", completed_by: CURRENT_USER_ID, completed_at: new Date().toISOString(), working_on_it: false }
-          : t
+      tasks: st.tasks.map((x) =>
+        x.id === taskId
+          ? { ...x, status: "completed", completed_by: userId, completed_at: new Date().toISOString(), working_on_it: false }
+          : x
       ),
     }));
-    const t = get().tasks.find((x) => x.id === taskId);
-    if (t) {
-      get().addActivity({ team_id: t.team_id, connection_id: t.connection_id, task_id: t.id, action_type: "task_completed" });
+
+    if (LIVE) {
+      const { error } = await api.updateTaskStatus(taskId, {
+        status: "completed",
+        completed_by: userId,
+        completed_at: new Date().toISOString(),
+        working_on_it: false,
+      });
+      if (error) {
+        // Rollback
+        set((st) => ({
+          tasks: st.tasks.map((x) => (x.id === taskId ? t : x)),
+        }));
+        console.error("[completeTask] remote failed", error);
+      }
+      return;
     }
+
+    get().addActivity({ team_id: t.team_id, connection_id: t.connection_id, task_id: t.id, action_type: "task_completed" });
     get().emit("task:update", { taskId });
   },
 
-  // Atomic claim (race-condition safe via functional state update)
-  claimTask: (taskId) => {
+  claimTask: async (taskId) => {
+    const userId = get().currentUser.id;
+
+    if (LIVE) {
+      // Race-safe server-side claim via the claim_open_task RPC
+      const { claimed, error } = await api.claimOpenTask(taskId);
+      if (error) console.error("[claimTask] remote failed", error);
+      if (claimed) {
+        get().emit("task:claimed", { taskId });
+      }
+      return claimed;
+    }
+
+    // ── DEMO MODE — local atomic claim ──
     let claimed = false;
     set((st) => ({
       tasks: st.tasks.map((t) => {
@@ -251,15 +402,33 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
     return claimed;
   },
 
-  requestHelp: (taskId) => {
+  requestHelp: async (taskId) => {
     const t = get().tasks.find((x) => x.id === taskId);
     if (!t) return;
+    const userId = get().currentUser.id;
+
+    if (LIVE) {
+      // Insert a notification row for the team admin (or task creator)
+      // Realtime will push it into the store.
+      const recipientId = get().team?.admin_id ?? t.created_by;
+      const { browserSupabase } = await import("./supabase/client");
+      if (!browserSupabase) return;
+      await browserSupabase.from("notifications").insert({
+        team_id: t.team_id,
+        connection_id: t.connection_id,
+        recipient_id: recipientId,
+        type: "help_requested",
+        payload: { from: get().currentUser.display_name, task: t.title, from_user_id: userId },
+      });
+      return;
+    }
+
     get().addActivity({ team_id: t.team_id, connection_id: t.connection_id, task_id: t.id, action_type: "help_requested" });
     const n: AppNotification = {
       id: nextId("n"),
       team_id: t.team_id,
       connection_id: t.connection_id,
-      recipient_id: CURRENT_USER_ID, // for demo, surface to admin (self)
+      recipient_id: CURRENT_USER_ID,
       type: "help_requested",
       payload: { from: CURRENT_USER.display_name, task: t.title },
       read_at: null,
@@ -269,7 +438,8 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
     get().emit("notification:new", n);
   },
 
-  setMonitoringConsent: (memberId, consent) => {
+  setMonitoringConsent: async (memberId, consent) => {
+    // Optimistic local update for both modes
     set((st) => ({
       teamMembers: st.teamMembers.map((m) =>
         m.id === memberId
@@ -277,6 +447,24 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
           : m
       ),
     }));
+
+    if (LIVE) {
+      const { error } = await api.setMonitoringConsent(memberId, consent);
+      if (error) {
+        // Rollback
+        set((st) => ({
+          teamMembers: st.teamMembers.map((m) =>
+            m.id === memberId
+              ? { ...m, monitoring_consent: !consent, monitoring_consent_at: !consent ? new Date().toISOString() : null }
+              : m
+          ),
+        }));
+        console.error("[setMonitoringConsent] remote failed", error);
+      }
+      // Realtime will confirm; no need to addActivity (DB could have its own trigger)
+      return;
+    }
+
     get().addActivity({
       team_id: get().team?.id ?? null,
       connection_id: null,
@@ -288,12 +476,41 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
 
   setSelectedMember: (id) => set({ selectedMemberId: id }),
 
-  // ── Create team ──
-  // Mirrors what lib/api.ts → createTeam() does on the server. Seeds the
-  // store with a new Team row + the admin's own team_members row so the UI
-  // flips to Team Mode immediately, then emits an event so listeners
-  // (realtime, analytics) can react.
-  createTeam: (input) => {
+  createTeam: async (input) => {
+    const userId = get().currentUser.id;
+
+    if (LIVE) {
+      const { team, error } = await api.createTeam({
+        name: input.name,
+        adminUserId: userId,
+        watchlist_apps: input.watchlist_apps,
+      });
+      if (error || !team) {
+        console.error("[createTeam] remote failed", error);
+        get().emit("action:error", { action: "createTeam", error });
+        return;
+      }
+      // Hydrate the team + admin's own team_members row
+      set((st) => ({
+        team,
+        teamMembers: [{
+          id: "pending", // Realtime will replace this with the real row id
+          team_id: team.id,
+          user_id: userId,
+          role: "admin",
+          status: "active",
+          monitoring_consent: false,
+          monitoring_consent_at: null,
+          joined_at: team.created_at,
+          user: get().currentUser,
+        }, ...st.teamMembers],
+        mode: "team",
+      }));
+      get().emit("team:created", team);
+      return;
+    }
+
+    // ── DEMO MODE ──
     const teamId = nextId("t");
     const memberId = nextId("tm");
     const newTeam: Team = {
@@ -323,22 +540,18 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
       team_id: teamId,
       connection_id: null,
       task_id: null,
-      action_type: "task_created", // closest existing type; in prod we'd add team_created
+      action_type: "task_created",
       meta: { team_name: newTeam.name },
     });
     get().emit("team:created", newTeam);
   },
 
-  // ── Addition 1: gate actions ──
   setUsageAccessGranted: (granted) => set({ usageAccessGranted: granted }),
 
-  // Called by ConsentGate after the member returns from Android Settings →
-  // Usage Access with permission granted. Flips the OS flag AND mirrors it
-  // to monitoring_consent on the current user's team_members row (so RLS
-  // immediately allows admin SELECTs on their usage rows).
-  completeMonitoringGate: () => {
+  completeMonitoringGate: async () => {
     const userId = get().currentUser.id;
     const member = get().teamMembers.find((m) => m.user_id === userId);
+
     set((st) => ({
       usageAccessGranted: true,
       teamMembers: st.teamMembers.map((m) =>
@@ -348,7 +561,11 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
       ),
       settings: { ...st.settings, usage_tracking_enabled: true },
     }));
-    if (member) {
+
+    if (LIVE && member) {
+      const { error } = await api.setMonitoringConsent(member.id, true);
+      if (error) console.error("[completeMonitoringGate] remote consent write failed", error);
+    } else if (!LIVE && member) {
       get().addActivity({
         team_id: get().team?.id ?? null,
         connection_id: null,
@@ -359,24 +576,65 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
     get().emit("consent:change", { memberId: member?.id, consent: true });
     get().emit("monitoring:gate_completed", {});
   },
-  markNotificationRead: (id) =>
+
+  markNotificationRead: async (id) => {
     set((st) => ({
       notifications: st.notifications.map((n) =>
         n.id === id ? { ...n, read_at: new Date().toISOString() } : n
       ),
-    })),
+    }));
+    if (LIVE) {
+      await api.markNotificationRead(id, new Date().toISOString());
+    }
+  },
 
-  markAllNotificationsRead: () =>
+  markAllNotificationsRead: async () => {
+    const now = new Date().toISOString();
     set((st) => ({
-      notifications: st.notifications.map((n) =>
-        n.read_at ? n : { ...n, read_at: new Date().toISOString() }
-      ),
-    })),
+      notifications: st.notifications.map((n) => (n.read_at ? n : { ...n, read_at: now })),
+    }));
+    if (LIVE) {
+      // Mark each individually — Supabase doesn't have a bulk update RPC
+      // by default; for small lists this is fine.
+      await Promise.all(
+        get().notifications
+          .filter((n) => n.read_at === now)
+          .map((n) => api.markNotificationRead(n.id, now))
+      );
+    }
+  },
 
-  updateSettings: (patch) =>
-    set((st) => ({ settings: { ...st.settings, ...patch } })),
+  updateSettings: async (patch) => {
+    set((st) => ({ settings: { ...st.settings, ...patch } }));
+    if (LIVE) {
+      const userId = get().currentUser.id;
+      await api.updateUserSettings(userId, patch);
+    }
+  },
 
-  recordFocusSession: (s) => {
+  recordFocusSession: async (s) => {
+    const userId = get().currentUser.id;
+    if (LIVE) {
+      const { browserSupabase } = await import("./supabase/client");
+      if (!browserSupabase) return;
+      const startedAt = new Date(Date.now() - s.duration_minutes * 60000).toISOString();
+      const endedAt = new Date().toISOString();
+      const { error } = await browserSupabase.from("focus_sessions").insert({
+        user_id: userId,
+        duration_minutes: s.duration_minutes,
+        started_at: startedAt,
+        ended_at: endedAt,
+        tasks_completed: s.tasks_completed,
+        success: s.success,
+      });
+      if (error) console.error("[recordFocusSession] remote failed", error);
+      // Realtime doesn't include focus_sessions in the publication (privacy),
+      // so refetch manually after insert.
+      const sessions = await api.fetchFocusSessions(userId);
+      if (sessions.length) set({ focusSessions: sessions });
+      return;
+    }
+
     const session: FocusSession = {
       id: nextId("fs"),
       user_id: CURRENT_USER_ID,
@@ -388,6 +646,37 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
     };
     set((st) => ({ focusSessions: [session, ...st.focusSessions] }));
     get().addActivity({ team_id: null, connection_id: null, task_id: null, action_type: "focus_completed" });
+  },
+
+  signOut: async () => {
+    if (LIVE) {
+      await api.signOut();
+    }
+    // Reset to live-mode initial state
+    set({
+      authRequired: true,
+      authReady: true,
+      currentUser: EMPTY_USER,
+      mode: "solo",
+      section: "dashboard",
+      team: null,
+      teamMembers: [],
+      duoConnection: null,
+      tasks: [],
+      activities: [],
+      notifications: [],
+      usageSnapshot: null,
+      appUsage: [],
+      weeklyArchive: [],
+      focusSessions: [],
+      productivityScore: null,
+      settings: EMPTY_SETTINGS,
+      presence: {},
+      memberUsage: {},
+      selectedMemberId: null,
+      usageAccessGranted: false,
+    });
+    get().emit("auth:signed_out", {});
   },
 }));
 

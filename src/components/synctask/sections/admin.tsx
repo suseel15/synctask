@@ -712,6 +712,7 @@ function MemberDetail({
                     task={t}
                     apps={topApps}
                     watchlist={watchlist}
+                    memberUserId={member.user_id}
                   />
                 ))}
               </div>
@@ -773,10 +774,12 @@ function MissedTaskAttribution({
   task,
   apps,
   watchlist,
+  memberUserId,
 }: {
   task: any;
   apps: any[];
   watchlist: string[];
+  memberUserId?: string;
 }) {
   const [insight, setInsight] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -787,19 +790,35 @@ function MissedTaskAttribution({
   const fetchInsight = async () => {
     setLoading(true);
     try {
+      // In LIVE MODE, pull the session token from Supabase so the server
+      // can re-verify admin status + member consent before fetching usage
+      // rows. In DEMO MODE the token is null and the route falls back to
+      // the body's watchlistApps/totalWatchlistMinutes.
+      let authHeader: Record<string, string> = { "Content-Type": "application/json" };
+      try {
+        const { browserSupabase } = await import("@/lib/supabase/client");
+        if (browserSupabase) {
+          const { data: sess } = await browserSupabase.auth.getSession();
+          const token = sess.session?.access_token;
+          if (token) authHeader = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+        }
+      } catch { /* demo mode */ }
+
       const res = await fetch("/api/ai/missed-task", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeader,
         body: JSON.stringify({
           taskTitle: task.title,
           taskCreatedAt: task.created_at,   // Addition 3 — scope window from creation
           taskDueDate: task.due_date,        // → to due date (or now if still overdue)
+          memberUserId,                      // LIVE MODE: server fetches usage rows
+          // Demo-mode fallback (server ignores when memberUserId is set):
           watchlistApps: watchlistUsage.map((a) => ({ app: a.app_name, minutes: a.time_used_today_minutes })),
           totalWatchlistMinutes: totalWatchlistMins,
         }),
       });
       const data = await res.json();
-      setInsight(data.note);
+      setInsight(data.note ?? data.error ?? "Unable to generate insight.");
     } catch {
       setInsight("Unable to generate insight. Please try again.");
     } finally {

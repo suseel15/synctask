@@ -55,8 +55,11 @@ export function useRealtimeSync(opts: {
       return;
     }
 
+    // Local non-null reference — TS can't follow the null-check into nested
+    // closures, so we bind to a const here.
+    const sb = browserSupabase;
     let mounted = true;
-    const channels: ReturnType<typeof browserSupabase.channel>[] = [];
+    const channels: ReturnType<typeof sb.channel>[] = [];
 
     // ── 1. Initial hydration ─────────────────────────────────────────────
     // Pull the current state once on mount so the store starts in sync with
@@ -66,18 +69,18 @@ export function useRealtimeSync(opts: {
       hydratingRef.current = true;
       try {
         const [membersRes, tasksRes, notifsRes] = await Promise.all([
-          browserSupabase
+          sb
             .from("team_members")
             .select("*, user:users(*)")
             .eq("team_id", teamId)
             .eq("status", "active")
             .order("joined_at", { ascending: true }),
-          browserSupabase
+          sb
             .from("tasks")
             .select("*, creator:users!created_by(*), assignee:users!assigned_to(*)")
             .eq("team_id", teamId)
             .order("created_at", { ascending: false }),
-          browserSupabase
+          sb
             .from("notifications")
             .select("*")
             .eq("recipient_id", userId)
@@ -94,7 +97,7 @@ export function useRealtimeSync(opts: {
     })();
 
     // ── 2. team_members channel — consent flips & joins/removals ─────────
-    const membersChannel = browserSupabase
+    const membersChannel = sb
       .channel(`team_members:${teamId}`)
       .on(
         "postgres_changes",
@@ -120,7 +123,7 @@ export function useRealtimeSync(opts: {
             // team-member invite accept) so the brief staleness is acceptable.
             setTeamMembers([...current, { ...row, user: undefined } as TeamMember]);
             // Immediately refetch this single row's joined user data.
-            browserSupabase
+            sb
               .from("team_members")
               .select("*, user:users(*)")
               .eq("id", row.id)
@@ -139,7 +142,7 @@ export function useRealtimeSync(opts: {
     channels.push(membersChannel);
 
     // ── 3. tasks channel — status / claim / complete ─────────────────────
-    const tasksChannel = browserSupabase
+    const tasksChannel = sb
       .channel(`tasks:${teamId}`)
       .on(
         "postgres_changes",
@@ -165,7 +168,7 @@ export function useRealtimeSync(opts: {
     channels.push(tasksChannel);
 
     // ── 4. notifications channel — new rows for this user ────────────────
-    const notifChannel = browserSupabase
+    const notifChannel = sb
       .channel(`notifications:${userId}`)
       .on(
         "postgres_changes",
@@ -185,7 +188,7 @@ export function useRealtimeSync(opts: {
     return () => {
       mounted = false;
       for (const ch of channels) {
-        try { browserSupabase.removeChannel(ch); } catch { /* ignore */ }
+        try { sb.removeChannel(ch); } catch { /* ignore */ }
       }
     };
   }, [teamId, userId, setTeamMembers, setTasks, setNotifications]);

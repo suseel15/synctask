@@ -10,7 +10,6 @@ import { Sparkles, Send, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatSmartDueDate } from "@/lib/due-date";
 import { isOverdue } from "@/lib/due-date";
-import { CURRENT_USER_ID } from "@/lib/mock-data";
 
 interface Msg {
   role: "user" | "assistant";
@@ -31,7 +30,8 @@ const SUGGESTIONS = [
  */
 function buildContext() {
   const s = useSyncTask.getState();
-  const myTasks = s.tasks.filter((t) => t.assigned_to === CURRENT_USER_ID || t.created_by === CURRENT_USER_ID);
+  const uid = s.currentUser.id;
+  const myTasks = s.tasks.filter((t) => t.assigned_to === uid || t.created_by === uid);
   const teamTasks = s.tasks;
   return {
     user: { id: s.currentUser.id, name: s.currentUser.display_name, role: s.teamMembers.find((m) => m.user_id === s.currentUser.id)?.role ?? "member" },

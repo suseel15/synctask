@@ -81,21 +81,30 @@ export function CreateTaskSheet({
     setAssignedTo("");
   };
 
-  const submit = () => {
+  const [submitting, setSubmitting] = useState(false);
+  const submit = async () => {
     if (!title.trim()) {
       toast.error("Task name is required");
       return;
     }
-    createTask({
-      title: title.trim(),
-      due_date: dueDate ? format(dueDate, "yyyy-MM-dd") : null,
-      type,
-      assignment_mode: assignmentMode,
-      assigned_to: assignmentMode === "assigned" ? (assignedTo || null) : null,
-    });
-    toast.success("Task created");
-    reset();
-    setOpen(false);
+    setSubmitting(true);
+    try {
+      await createTask({
+        title: title.trim(),
+        due_date: dueDate ? format(dueDate, "yyyy-MM-dd") : null,
+        type,
+        assignment_mode: assignmentMode,
+        assigned_to: assignmentMode === "assigned" ? (assignedTo || null) : null,
+      });
+      toast.success("Task created");
+      reset();
+      setOpen(false);
+    } catch (e) {
+      console.error("[CreateTaskSheet] submit error", e);
+      toast.error("Failed to create task");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const memberOptions = teamMembers.filter((m) => m.role === "member");
@@ -261,7 +270,9 @@ export function CreateTaskSheet({
           <SheetClose asChild>
             <Button variant="ghost">Cancel</Button>
           </SheetClose>
-          <Button onClick={submit}>Create task</Button>
+          <Button onClick={submit} disabled={submitting || !title.trim()}>
+            {submitting ? "Creating…" : "Create task"}
+          </Button>
         </SheetFooter>
       </SheetContent>
     </Sheet>

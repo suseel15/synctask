@@ -92,14 +92,19 @@ export function ConsentGate() {
       if (plugin) {
         const { granted } = await plugin.checkPermission();
         if (granted) {
-          complete();
+          // complete() is async — fire and forget. The optimistic state
+          // update happens synchronously inside the action, so the UI
+          // unlocks immediately. The remote consent write happens in the
+          // background; if it fails, the error is logged but the user is
+          // not blocked.
+          void complete().catch((e) => console.error("[ConsentGate] complete() error", e));
         } else {
           setDenied(true);
         }
       } else {
         // Web preview path
         if (forceGranted) {
-          complete();
+          void complete().catch((e) => console.error("[ConsentGate] complete() error", e));
         } else {
           setDenied(true);
         }

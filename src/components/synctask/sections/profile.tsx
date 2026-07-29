@@ -29,6 +29,8 @@ export function ProfileSection() {
   const setMode = useSyncTask((s) => s.setMode);
   const team = useSyncTask((s) => s.team);
   const teamMembers = useSyncTask((s) => s.teamMembers);
+  const liveMode = useSyncTask((s) => s.liveMode);
+  const signOut = useSyncTask((s) => s.signOut);
   const myMember = teamMembers.find((m) => m.user_id === currentUser.id);
   const { theme, setTheme } = useTheme();
 
@@ -209,12 +211,23 @@ export function ProfileSection() {
         </div>
       </Card>
 
-      <Button variant="ghost" className="w-full text-destructive hover:text-destructive" onClick={() => toast.info("Signed out (demo)")}>
+      <Button
+        variant="ghost"
+        className="w-full text-destructive hover:text-destructive"
+        onClick={async () => {
+          if (!liveMode) {
+            toast.info("Signed out (demo)");
+            return;
+          }
+          await signOut();
+          toast.success("Signed out");
+        }}
+      >
         <LogOut className="size-4 mr-2" /> Sign out
       </Button>
 
       <p className="text-xs text-muted-foreground text-center pt-2">
-        SyncTask v1.0 · Built on Next.js 16, Supabase, Gemini AI, Capacitor.
+        SyncTask v1.0 · {liveMode ? "Live Mode" : "Demo Mode"} · Built on Next.js 16, Supabase, Gemini AI, Capacitor.
       </p>
     </div>
   );

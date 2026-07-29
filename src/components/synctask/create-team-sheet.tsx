@@ -84,10 +84,10 @@ export function CreateTeamSheet({
         .map((s) => s.trim())
         .filter(Boolean);
 
-      // In production, this would first call api.createTeam() and let
-      // Realtime mirror the result. In demo mode, the store action does
-      // everything we need.
-      createTeam({ name: trimmed, watchlist_apps: apps });
+      // store.createTeam() is dual-path: pushes to Supabase in live mode,
+      // seeds the local store in demo mode. Either way the UI flips to Team
+      // Mode immediately on resolve.
+      await createTeam({ name: trimmed, watchlist_apps: apps });
       toast.success(`Team "${trimmed}" created`);
       reset();
       setOpen(false);

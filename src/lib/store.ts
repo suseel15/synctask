@@ -58,6 +58,15 @@ interface SyncTaskState {
   // actions
   setSection: (s: SectionKey) => void;
   setMode: (m: Mode) => void;
+  // ── Realtime hydration setters ──
+  // Used by useRealtimeSync() to push live Supabase row updates into the
+  // store. In demo mode these are never called (the store already drives
+  // everything internally), but they exist so the realtime hook has a
+  // uniform write-path regardless of mode.
+  setTeamMembers: (members: TeamMember[]) => void;
+  setTasks: (tasks: Task[]) => void;
+  setNotifications: (notifications: AppNotification[]) => void;
+  setTeam: (team: Team | null) => void;
   createTask: (input: {
     title: string;
     due_date: string | null;
@@ -71,6 +80,12 @@ interface SyncTaskState {
   requestHelp: (taskId: string) => void;
   setMonitoringConsent: (memberId: string, consent: boolean) => void;
   setSelectedMember: (id: string | null) => void;
+  // ── Create team (used when no team exists for the current admin) ──
+  // In demo mode this just seeds the store with a new Team + the admin's
+  // own team_members row. In production, lib/api.ts → createTeam() does
+  // the Supabase insert; this store action mirrors the result locally so
+  // the UI flips immediately.
+  createTeam: (input: { name: string; watchlist_apps?: string[] }) => void;
   // Addition 1 — gate actions
   setUsageAccessGranted: (granted: boolean) => void;
   // Convenience: completes the full gate flow in one call — marks the OS-level
@@ -119,6 +134,15 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
   setSection: (s) => set({ section: s }),
 
   setMode: (m) => set({ mode: m }),
+
+  // ── Realtime hydration setters ──
+  // Direct write-paths used by useRealtimeSync() to mirror live Supabase
+  // row changes into the store. No-op for demo users (Supabase not
+  // configured), but the contract is identical so the UI doesn't care.
+  setTeamMembers: (members) => set({ teamMembers: members }),
+  setTasks: (tasks) => set({ tasks }),
+  setNotifications: (notifications) => set({ notifications }),
+  setTeam: (team) => set({ team }),
 
   emit: (type, payload) => {
     get()._listeners.forEach((fn) => fn({ type, payload }));
@@ -263,6 +287,47 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
   },
 
   setSelectedMember: (id) => set({ selectedMemberId: id }),
+
+  // ── Create team ──
+  // Mirrors what lib/api.ts → createTeam() does on the server. Seeds the
+  // store with a new Team row + the admin's own team_members row so the UI
+  // flips to Team Mode immediately, then emits an event so listeners
+  // (realtime, analytics) can react.
+  createTeam: (input) => {
+    const teamId = nextId("t");
+    const memberId = nextId("tm");
+    const newTeam: Team = {
+      id: teamId,
+      admin_id: CURRENT_USER_ID,
+      name: input.name.trim(),
+      watchlist_apps: input.watchlist_apps ?? ["WhatsApp", "Instagram", "YouTube"],
+      created_at: new Date().toISOString(),
+    };
+    const adminMember: TeamMember = {
+      id: memberId,
+      team_id: teamId,
+      user_id: CURRENT_USER_ID,
+      role: "admin",
+      status: "active",
+      monitoring_consent: false,
+      monitoring_consent_at: null,
+      joined_at: newTeam.created_at,
+      user: CURRENT_USER,
+    };
+    set((st) => ({
+      team: newTeam,
+      teamMembers: [adminMember, ...st.teamMembers.filter((m) => m.user_id !== CURRENT_USER_ID)],
+      mode: "team",
+    }));
+    get().addActivity({
+      team_id: teamId,
+      connection_id: null,
+      task_id: null,
+      action_type: "task_created", // closest existing type; in prod we'd add team_created
+      meta: { team_name: newTeam.name },
+    });
+    get().emit("team:created", newTeam);
+  },
 
   // ── Addition 1: gate actions ──
   setUsageAccessGranted: (granted) => set({ usageAccessGranted: granted }),

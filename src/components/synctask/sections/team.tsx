@@ -10,10 +10,11 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { TaskCard } from "@/components/synctask/task-card";
 import { ConsentBadge } from "@/components/synctask/consent-badge";
 import { CreateTaskSheet } from "@/components/synctask/create-task-sheet";
+import { CreateTeamSheet } from "@/components/synctask/create-team-sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ActivityTimeline } from "@/components/synctask/activity-timeline";
 import { formatTimeAgo } from "@/lib/due-date";
-import { Circle, Loader2, UserCheck, Users2 } from "lucide-react";
+import { Circle, Loader2, UserCheck, Users2, Users, ShieldCheck } from "lucide-react";
 import type { TeamMember, WorkloadStatus } from "@/types";
 
 function initials(name: string) {
@@ -106,7 +107,9 @@ export function TeamSection() {
   const tasks = useSyncTask((s) => s.tasks);
   const team = useSyncTask((s) => s.team);
   const teamMembers = useSyncTask((s) => s.teamMembers);
+  const setSection = useSyncTask((s) => s.setSection);
 
+  // Hook-safe: derive everything up-front, even when we early-return.
   const board = useMemo(() => {
     const result: Record<WorkloadStatus, TeamMember[]> = { free: [], working: [], busy: [] };
     for (const m of teamMembers) {
@@ -117,6 +120,70 @@ export function TeamSection() {
   }, [teamMembers, tasks]);
 
   const openPool = tasks.filter((t) => t.assignment_mode === "open" && !t.assigned_to && t.status !== "completed");
+
+  // ── Empty state: no team yet ──
+  // This is the primary entry point for admins who just signed up. Shows a
+  // friendly prompt to create their first team. The CreateTeamSheet is also
+  // reachable from Profile → Working Mode → "Team" toggle when no team exists.
+  if (!team) {
+    return (
+      <div className="space-y-4">
+        <SectionHeader
+          title="Team"
+          subtitle="No team yet"
+        />
+        <Card className="p-6 text-center space-y-3">
+          <div className="size-12 rounded-full bg-primary/15 text-primary grid place-items-center mx-auto">
+            <Users className="size-6" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold">Create your first team</h2>
+            <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
+              Teams let you assign tasks to members, monitor wellbeing (with consent), and see live workload across everyone you work with.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 pt-1">
+            <CreateTeamSheet
+              triggerLabel="Create team"
+              triggerVariant="default"
+              triggerSize="default"
+              triggerClassName="w-full h-11"
+              onCreated={() => setSection("team")}
+            />
+            <p className="text-xs text-muted-foreground">
+              You will be the team admin. Members you invite must grant Android Usage Access before they can join.
+            </p>
+          </div>
+        </Card>
+
+        {/* What you get card */}
+        <Card className="p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <ShieldCheck className="size-4 text-primary" />
+            <h3 className="text-sm font-semibold">What you get with a team</h3>
+          </div>
+          <ul className="text-xs space-y-2 text-foreground/80">
+            <li className="flex items-start gap-2">
+              <span className="size-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
+              <span><strong>Workload board</strong> — see who&apos;s Free, Working, or Busy at a glance.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="size-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
+              <span><strong>Open task pool</strong> — drop unassigned tasks anyone can claim.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="size-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
+              <span><strong>Consent-gated Health views</strong> — members opt in to share usage; you can revoke anytime.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="size-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
+              <span><strong>AI missed-task attribution</strong> — grounded in real UsageStatsManager data, never causation claims.</span>
+            </li>
+          </ul>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

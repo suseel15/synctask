@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { CreateTeamSheet } from "@/components/synctask/create-team-sheet";
 import {
   Smartphone, Bell, Mail, ShieldCheck, ShieldOff, LogOut, Moon, Sun,
 } from "lucide-react";
@@ -73,6 +74,31 @@ export function ProfileSection() {
           <ToggleGroupItem value="team" aria-label="Team">Team</ToggleGroupItem>
           <ToggleGroupItem value="solo" aria-label="Solo">Solo</ToggleGroupItem>
         </ToggleGroup>
+        {/* If user just switched to Team mode but has no team yet, show a
+            Create Team CTA inline so they don't end up on an empty Team tab
+            with no obvious next step. */}
+        {mode === "team" && !team && (
+          <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2">
+            <div className="text-xs font-semibold text-primary">
+              You don&apos;t have a team yet
+            </div>
+            <p className="text-xs text-foreground/80 leading-relaxed">
+              Create one to start assigning tasks to members and monitoring wellbeing (with consent).
+            </p>
+            <CreateTeamSheet
+              triggerLabel="Create team"
+              triggerVariant="default"
+              triggerSize="sm"
+              triggerClassName="w-full h-9"
+            />
+          </div>
+        )}
+        {mode === "team" && team && (
+          <div className="mt-3 text-xs text-muted-foreground flex items-center gap-1.5">
+            <ShieldCheck className="size-3.5 text-primary" />
+            Current team: <span className="font-medium text-foreground">{team.name}</span>
+          </div>
+        )}
       </Card>
 
       {/* Privacy & consent */}

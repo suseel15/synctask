@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/sheet";
 import { formatTimeAgo } from "@/lib/due-date";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useRealtimeSync } from "@/lib/realtime";
 
 interface NavItem {
   key: SectionKey;
@@ -52,10 +53,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const notifications = useSyncTask((s) => s.notifications);
   const markAllRead = useSyncTask((s) => s.markAllNotificationsRead);
   const mode = useSyncTask((s) => s.mode);
+  const team = useSyncTask((s) => s.team);
   const unread = notifications.filter((n) => !n.read_at).length;
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+
+  // ── Realtime subscriptions ──
+  // Activates three Supabase Realtime channels (team_members, tasks,
+  // notifications) so live row changes propagate into the Zustand store
+  // without a refetch. In demo mode (no Supabase env vars) this is a no-op
+  // — the store already drives all UI updates directly.
+  useRealtimeSync({ teamId: team?.id, userId: currentUser.id });
 
   const initials = currentUser.display_name
     .split(" ")

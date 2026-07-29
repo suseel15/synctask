@@ -1,0 +1,28 @@
+{
+	"appId": "app.synctask",
+	"appName": "SyncTask",
+	"webDir": "out",
+	"bundledWebRuntime": false,
+	"android": {
+		"allowMixedContent": false,
+		"backgroundColor": "#0d1f1a"
+	},
+	"plugins": {
+		"UsageStats": {},
+		"PushNotifications": {
+			"presentationOptions": [
+				"badge",
+				"sound",
+				"alert"
+			]
+		},
+		"LocalNotifications": {
+			"smallIcon": "ic_stat_synctask",
+			"iconColor": "#10B981",
+			"sound": "beep.wav"
+		}
+	},
+	"server": {
+		"androidScheme": "https"
+	}
+}

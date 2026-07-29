@@ -7,18 +7,15 @@ import {
   LayoutDashboard,
   CheckSquare,
   CalendarDays,
-  HeartPulse,
-  Timer,
-  Users,
+  Activity,
   Shield,
-  User as UserIcon,
   Bell,
   Moon,
   Sun,
+  Users,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -29,7 +26,6 @@ import {
 } from "@/components/ui/sheet";
 import { formatTimeAgo } from "@/lib/due-date";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
 interface NavItem {
   key: SectionKey;
@@ -37,15 +33,16 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
+// Bottom nav: 5 primary destinations — fits any mobile screen (>=320px)
+// without horizontal scrolling. Team + Profile are reachable via the top bar
+// (Team chip on the left, Profile avatar on the right) so the bottom bar
+// stays clean and tappable.
 const NAV_ITEMS: NavItem[] = [
-  { key: "dashboard", label: "Home", icon: LayoutDashboard },
-  { key: "tasks",     label: "Tasks", icon: CheckSquare },
-  { key: "calendar",  label: "Calendar", icon: CalendarDays },
-  { key: "wellbeing", label: "Wellbeing", icon: HeartPulse },
-  { key: "focus",     label: "Focus", icon: Timer },
-  { key: "team",      label: "Team", icon: Users },
-  { key: "admin",     label: "Admin", icon: Shield },
-  { key: "profile",   label: "Profile", icon: UserIcon },
+  { key: "dashboard", label: "Home",      icon: LayoutDashboard },
+  { key: "tasks",     label: "Tasks",     icon: CheckSquare },
+  { key: "calendar",  label: "Calendar",  icon: CalendarDays },
+  { key: "wellbeing", label: "Monitor",   icon: Activity },
+  { key: "admin",     label: "Admin",     icon: Shield },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -70,23 +67,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
-      {/* Top bar */}
-      <header className="sticky top-0 z-30 bg-background/80 backdrop-blur border-b border-border pt-safe">
+      {/* Top bar — fixed, mobile-first */}
+      <header className="sticky top-0 z-30 bg-background/95 backdrop-blur border-b border-border">
         <div className="max-w-2xl mx-auto flex items-center justify-between px-3 sm:px-4 h-14">
+          {/* Left: logo + Team chip */}
           <div className="flex items-center gap-2 min-w-0">
-            <div className="size-8 rounded-lg bg-primary text-primary-foreground grid place-items-center font-bold shrink-0">
+            <button
+              onClick={() => setSection("dashboard")}
+              className="size-8 rounded-lg bg-primary text-primary-foreground grid place-items-center font-bold shrink-0"
+              aria-label="Home"
+            >
               S
-            </div>
-            <div className="font-semibold tracking-tight truncate">SyncTask</div>
-            <Badge variant="secondary" className="ml-1 hidden xs:inline-flex shrink-0">
-              {modeLabel}
-            </Badge>
+            </button>
+            <button
+              onClick={() => setSection("team")}
+              className={cn(
+                "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full text-xs font-medium border transition-colors shrink-0",
+                section === "team"
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-secondary text-secondary-foreground border-transparent hover:bg-accent"
+              )}
+              aria-label="Open team"
+            >
+              <Users className="size-3.5" />
+              <span className="hidden xs:inline">{modeLabel}</span>
+              <span className="xs:hidden">Team</span>
+            </button>
           </div>
+
+          {/* Right: theme + notifications + profile avatar */}
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
               size="icon"
               aria-label="Toggle theme"
+              className="size-9"
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             >
               {mounted && theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
@@ -94,7 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <Sheet>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Notifications" className="relative">
+                <Button variant="ghost" size="icon" aria-label="Notifications" className="relative size-9">
                   <Bell className="size-4" />
                   {unread > 0 && (
                     <span className="absolute top-1 right-1 size-2 rounded-full bg-destructive" />
@@ -156,26 +171,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </SheetContent>
             </Sheet>
 
-            <Avatar className="size-8 ml-1">
-              <AvatarFallback className="text-xs bg-primary/15 text-primary">
-                {initials}
-              </AvatarFallback>
-            </Avatar>
+            {/* Profile avatar — taps open the Profile section */}
+            <button
+              onClick={() => setSection("profile")}
+              className={cn(
+                "ml-1 size-9 rounded-full grid place-items-center text-xs font-semibold transition-colors",
+                section === "profile"
+                  ? "bg-primary text-primary-foreground ring-2 ring-primary ring-offset-2 ring-offset-background"
+                  : "bg-primary/15 text-primary"
+              )}
+              aria-label="Open profile"
+            >
+              {initials}
+            </button>
           </div>
         </div>
       </header>
 
       {/* Main scrollable content */}
-      <main className="flex-1 max-w-2xl w-full mx-auto px-3 sm:px-4 pb-32 pt-4">
+      <main className="flex-1 max-w-2xl w-full mx-auto px-3 sm:px-4 pb-24 pt-4">
         {children}
       </main>
 
-      {/* Bottom navigation — persistent, mobile-first.
-          8 items is too many for grid-cols-8 on a 360px screen;
-          we use a horizontal scroll-snap container so all items
-          remain reachable without shrinking labels to illegibility. */}
-      <nav className="sticky bottom-0 z-30 bg-background/95 backdrop-blur border-t border-border pb-safe">
-        <div className="max-w-2xl mx-auto flex items-stretch gap-0.5 px-1 overflow-x-auto no-scrollbar scroll-snap-x">
+      {/* Bottom navigation — fixed 5-item grid.
+          Always visible, always tappable, fits >=320px screens. */}
+      <nav className="fixed bottom-0 inset-x-0 z-30 bg-background/95 backdrop-blur border-t border-border pb-safe">
+        <div className="max-w-2xl mx-auto grid grid-cols-5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = section === item.key;
@@ -184,14 +205,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={item.key}
                 onClick={() => setSection(item.key)}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-0.5 py-2 px-2.5 rounded-md transition-colors min-h-[52px] min-w-[56px] shrink-0 scroll-snap-start",
+                  "flex flex-col items-center justify-center gap-1 py-2 px-1 transition-colors min-h-[56px]",
                   active ? "text-primary" : "text-muted-foreground hover:text-foreground"
                 )}
                 aria-current={active ? "page" : undefined}
                 aria-label={item.label}
               >
-                <Icon className="size-[20px] shrink-0" />
-                <span className="text-[10px] font-medium leading-none whitespace-nowrap">{item.label}</span>
+                <Icon className={cn("size-[22px] shrink-0", active && "stroke-[2.5]")} />
+                <span className={cn(
+                  "text-[10px] leading-none whitespace-nowrap",
+                  active ? "font-semibold" : "font-medium"
+                )}>
+                  {item.label}
+                </span>
               </button>
             );
           })}

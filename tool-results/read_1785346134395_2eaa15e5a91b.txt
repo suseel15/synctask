@@ -1,0 +1,623 @@
+     1→"use client";
+     2→
+     3→import { useState, useMemo } from "react";
+     4→import { useSyncTask } from "@/lib/store";
+     5→import { SectionHeader } from "@/components/synctask/section-header";
+     6→import { Card } from "@/components/ui/card";
+     7→import { Button } from "@/components/ui/button";
+     8→import { Badge } from "@/components/ui/badge";
+     9→import { Input } from "@/components/ui/input";
+    10→import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+    11→import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+    12→import { ScrollArea } from "@/components/ui/scroll-area";
+    13→import { Progress } from "@/components/ui/progress";
+    14→import { ConsentBadge } from "@/components/synctask/consent-badge";
+    15→import { formatMinutes, formatSmartDueDate, formatTimeAgo } from "@/lib/due-date";
+    16→import {
+    17→  PieChart, Pie, Cell, ResponsiveContainer,
+    18→  BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
+    19→} from "recharts";
+    20→import {
+    21→  ArrowLeft, CheckCircle2, Clock, Search, ShieldCheck, ShieldOff,
+    22→  Smartphone, Unlock, Timer, AlertTriangle, Loader2, Sparkles,
+    23→} from "lucide-react";
+    24→import { isPast, parseISO } from "date-fns";
+    25→import type { TeamMember } from "@/types";
+    26→import { toast } from "sonner";
+    27→
+    28→const PIE_COLORS = ["#10B981", "#06B6D4", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#14B8A6"];
+    29→
+    30→function initials(name: string) {
+    31→  return name.split(" ").map((w) => w[0]).slice(0, 2).join("");
+    32→}
+    33→
+    34→// ---------------------------------------------------------------------------
+    35→// Member Selector — list of all team members; non-consenting members are
+    36→// visible (so admin knows who is on the team) but NOT tappable into detail.
+    37→// ---------------------------------------------------------------------------
+    38→export function AdminSection() {
+    39→  const teamMembers = useSyncTask((s) => s.teamMembers);
+    40→  const tasks = useSyncTask((s) => s.tasks);
+    41→  const memberUsage = useSyncTask((s) => s.memberUsage);
+    42→  const setConsent = useSyncTask((s) => s.setMonitoringConsent);
+    43→  const watchlistApps = useSyncTask((s) => s.team?.watchlist_apps ?? ["WhatsApp", "Instagram", "YouTube"]);
+    44→  const [selectedId, setSelectedId] = useState<string | null>(null);
+    45→  const [query, setQuery] = useState("");
+    46→
+    47→  const selected = selectedId ? teamMembers.find((m) => m.user_id === selectedId) : null;
+    48→  // Re-verify consent live (Section 33 — "don't rely solely on list-level clickability")
+    49→  const selectedConsent = selected?.monitoring_consent ?? false;
+    50→
+    51→  const filteredMembers = teamMembers.filter((m) =>
+    52→    m.role === "member" &&
+    53→    m.user?.display_name.toLowerCase().includes(query.toLowerCase())
+    54→  );
+    55→
+    56→  if (selected && selectedConsent) {
+    57→    return (
+    58→      <MemberDetail
+    59→        member={selected}
+    60→        onBack={() => setSelectedId(null)}
+    61→        usage={memberUsage[selected.user_id]}
+    62→        tasks={tasks.filter((t) => t.assigned_to === selected.user_id)}
+    63→        watchlist={watchlistApps}
+    64→      />
+    65→    );
+    66→  }
+    67→
+    68→  // If consent was revoked while detail was open → show the gate
+    69→  if (selected && !selectedConsent) {
+    70→    return (
+    71→      <div className="space-y-4">
+    72→        <Button variant="ghost" size="sm" onClick={() => setSelectedId(null)} className="gap-1">
+    73→          <ArrowLeft className="size-4" /> Back
+    74→        </Button>
+    75→        <Card className="p-8 text-center">
+    76→          <ShieldOff className="size-10 text-muted-foreground mx-auto mb-3" />
+    77→          <h2 className="text-lg font-semibold">This member is no longer sharing usage data</h2>
+    78→          <p className="text-sm text-muted-foreground mt-1">
+    79→            Consent was revoked since you opened the list. You can still see {selected.user?.display_name}&apos;s task status on the workload board.
+    80→          </p>
+    81→          <Button className="mt-4" onClick={() => setSelectedId(null)}>Back to member list</Button>
+    82→        </Card>
+    83→      </div>
+    84→    );
+    85→  }
+    86→
+    87→  return (
+    88→    <div className="space-y-4">
+    89→      <SectionHeader
+    90→        title="Admin Dashboard"
+    91→        subtitle="Team oversight — usage views are consent-gated."
+    92→      />
+    93→
+    94→      {/* Quick stats */}
+    95→      <AdminSummaryStats />
+    96→
+    97→      {/* Member selector */}
+    98→      <div>
+    99→        <div className="flex items-center justify-between mb-2">
+   100→          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+   101→            Member wellbeing
+   102→          </h2>
+   103→        </div>
+   104→        <div className="relative mb-3">
+   105→          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+   106→          <Input
+   107→            placeholder="Search members…"
+   108→            value={query}
+   109→            onChange={(e) => setQuery(e.target.value)}
+   110→            className="pl-9"
+   111→          />
+   112→        </div>
+   113→
+   114→        <div className="space-y-2">
+   115→          {filteredMembers.length === 0 && (
+   116→            <Card className="p-6 text-center text-sm text-muted-foreground">
+   117→              No members match your search.
+   118→            </Card>
+   119→          )}
+   120→          {filteredMembers.map((m) => (
+   121→            <MemberRow
+   122→              key={m.id}
+   123→              member={m}
+   124→              todayScreenTime={
+   125→                m.monitoring_consent ? memberUsage[m.user_id]?.snapshot.screen_time_minutes : null
+   126→              }
+   127→              onOpen={() => {
+   128→                if (!m.monitoring_consent) {
+   129→                  toast.info(`${m.user?.display_name} is not sharing usage data.`);
+   130→                  return;
+   131→                }
+   132→                setSelectedId(m.user_id);
+   133→              }}
+   134→              onToggleConsent={() => {
+   135→                setConsent(m.id, !m.monitoring_consent);
+   136→                toast.success(
+   137→                  !m.monitoring_consent
+   138→                    ? `${m.user?.display_name} is now sharing usage data with you`
+   139→                    : `Monitoring revoked for ${m.user?.display_name}`
+   140→                );
+   141→              }}
+   142→            />
+   143→          ))}
+   144→        </div>
+   145→      </div>
+   146→
+   147→      <AdminTaskHistory />
+   148→    </div>
+   149→  );
+   150→}
+   151→
+   152→function AdminSummaryStats() {
+   153→  const tasks = useSyncTask((s) => s.tasks);
+   154→  const teamMembers = useSyncTask((s) => s.teamMembers);
+   155→  const completed = tasks.filter((t) => t.status === "completed");
+   156→  const openPool = tasks.filter((t) => t.assignment_mode === "open" && !t.assigned_to);
+   157→  const sharing = teamMembers.filter((m) => m.role === "member" && m.monitoring_consent).length;
+   158→  const total = teamMembers.filter((m) => m.role === "member").length;
+   159→
+   160→  return (
+   161→    <div className="grid grid-cols-3 gap-2">
+   162→      <Card className="p-2.5 sm:p-3">
+   163→        <div className="text-[11px] sm:text-xs text-muted-foreground truncate">Completed</div>
+   164→        <div className="text-xl sm:text-2xl font-semibold tabular-nums">{completed.length}</div>
+   165→        <div className="text-[11px] sm:text-xs text-muted-foreground">tasks</div>
+   166→      </Card>
+   167→      <Card className="p-2.5 sm:p-3">
+   168→        <div className="text-[11px] sm:text-xs text-muted-foreground truncate">Open pool</div>
+   169→        <div className="text-xl sm:text-2xl font-semibold tabular-nums">{openPool.length}</div>
+   170→        <div className="text-[11px] sm:text-xs text-muted-foreground">unclaimed</div>
+   171→      </Card>
+   172→      <Card className="p-2.5 sm:p-3">
+   173→        <div className="text-[11px] sm:text-xs text-muted-foreground truncate">Sharing</div>
+   174→        <div className="text-xl sm:text-2xl font-semibold tabular-nums">{sharing}/{total}</div>
+   175→        <div className="text-[11px] sm:text-xs text-muted-foreground">members</div>
+   176→      </Card>
+   177→    </div>
+   178→  );
+   179→}
+   180→
+   181→function MemberRow({
+   182→  member,
+   183→  todayScreenTime,
+   184→  onOpen,
+   185→  onToggleConsent,
+   186→}: {
+   187→  member: TeamMember;
+   188→  todayScreenTime: number | null;
+   189→  onOpen: () => void;
+   190→  onToggleConsent: () => void;
+   191→}) {
+   192→  const presence = useSyncTask((s) => s.presence[member.user_id]);
+   193→  return (
+   194→    <Card className="p-3">
+   195→      <div className="flex items-center gap-3">
+   196→        <div className="relative shrink-0">
+   197→          <Avatar className="size-10">
+   198→            <AvatarFallback className="bg-primary/15 text-primary text-xs">
+   199→              {initials(member.user?.display_name ?? "?")}
+   200→            </AvatarFallback>
+   201→          </Avatar>
+   202→          <span
+   203→            className={`absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-background ${
+   204→              presence?.status === "online" ? "bg-primary" :
+   205→              presence?.status === "away" ? "bg-yellow-500" : "bg-muted-foreground/40"
+   206→            }`}
+   207→          />
+   208→        </div>
+   209→
+   210→        <button
+   211→          onClick={onOpen}
+   212→          disabled={!member.monitoring_consent}
+   213→          className={`flex-1 min-w-0 text-left ${member.monitoring_consent ? "hover:opacity-80" : "cursor-default"}`}
+   214→        >
+   215→          <div className="font-medium text-sm truncate">{member.user?.display_name}</div>
+   216→          <div className="text-xs text-muted-foreground truncate">
+   217→            {member.monitoring_consent
+   218→              ? todayScreenTime != null
+   219→                ? `Today: ${formatMinutes(todayScreenTime)} · tap to view`
+   220→                : "Loading usage…"
+   221→              : "Not sharing usage data"}
+   222→          </div>
+   223→        </button>
+   224→
+   225→        <div className="flex items-center gap-1.5 shrink-0">
+   226→          <ConsentBadge status={member.monitoring_consent ? "sharing" : "not_sharing"} className="hidden sm:inline-flex" />
+   227→          <Button
+   228→            variant="ghost"
+   229→            size="sm"
+   230→            className="text-xs h-7 px-2"
+   231→            onClick={onToggleConsent}
+   232→          >
+   233→            {member.monitoring_consent ? "Revoke" : "Grant"}
+   234→          </Button>
+   235→        </div>
+   236→      </div>
+   237→    </Card>
+   238→  );
+   239→}
+   240→
+   241→// ---------------------------------------------------------------------------
+   242→// Individual Member Detail — re-verifies consent, renders the same wellbeing
+   243→// view the member sees themselves, plus task-window app attribution.
+   244→// ---------------------------------------------------------------------------
+   245→function MemberDetail({
+   246→  member,
+   247→  onBack,
+   248→  usage,
+   249→  tasks,
+   250→  watchlist,
+   251→}: {
+   252→  member: TeamMember;
+   253→  onBack: () => void;
+   254→  usage?: { snapshot: any; apps: any[]; weekly: any[] };
+   255→  tasks: any[];
+   256→  watchlist: string[];
+   257→}) {
+   258→  const [tab, setTab] = useState<"wellbeing" | "tasks">("wellbeing");
+   259→
+   260→  if (!usage) {
+   261→    return (
+   262→      <div className="space-y-4">
+   263→        <Button variant="ghost" size="sm" onClick={onBack} className="gap-1">
+   264→          <ArrowLeft className="size-4" /> Back
+   265→        </Button>
+   266→        <Card className="p-8 text-center text-sm text-muted-foreground">
+   267→          No usage data available for this member yet.
+   268→        </Card>
+   269→      </div>
+   270→    );
+   271→  }
+   272→
+   273→  const snap = usage.snapshot;
+   274→  const topApps = [...usage.apps].sort((a, b) => b.time_used_today_minutes - a.time_used_today_minutes);
+   275→  const maxAppMins = topApps[0]?.time_used_today_minutes ?? 1;
+   276→  const pieData = topApps.map((a) => ({ name: a.app_name, value: a.time_used_today_minutes }));
+   277→  const weeklyData = usage.weekly.map((w: any, i: number) => ({
+   278→    day: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i],
+   279→    minutes: w.total_screen_time_minutes,
+   280→  }));
+   281→
+   282→  // Overdue/missed tasks with watchlist app attribution
+   283→  const overdueTasks = tasks.filter((t) =>
+   284→    t.status === "overdue" || (t.due_date && isPast(parseISO(t.due_date)) && t.status !== "completed")
+   285→  );
+   286→
+   287→  return (
+   288→    <div className="space-y-4">
+   289→      <Button variant="ghost" size="sm" onClick={onBack} className="gap-1">
+   290→        <ArrowLeft className="size-4" /> Back to members
+   291→      </Button>
+   292→
+   293→      {/* Header with live consent re-verification */}
+   294→      <Card className="p-4">
+   295→        <div className="flex items-center gap-3">
+   296→          <Avatar className="size-12">
+   297→            <AvatarFallback className="bg-primary/15 text-primary">
+   298→              {initials(member.user?.display_name ?? "?")}
+   299→            </AvatarFallback>
+   300→          </Avatar>
+   301→          <div className="flex-1 min-w-0">
+   302→            <div className="font-semibold">{member.user?.display_name}</div>
+   303→            <div className="text-xs text-muted-foreground">{member.user?.email}</div>
+   304→          </div>
+   305→          <ConsentBadge status="sharing" />
+   306→        </div>
+   307→        <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+   308→          <ShieldCheck className="size-3.5 text-primary" />
+   309→          Live consent verified · Revocation instantly hides this view
+   310→        </div>
+   311→      </Card>
+   312→
+   313→      <Tabs value={tab} onValueChange={(v) => setTab(v as "wellbeing" | "tasks")}>
+   314→        <TabsList className="w-full">
+   315→          <TabsTrigger value="wellbeing" className="flex-1">Wellbeing</TabsTrigger>
+   316→          <TabsTrigger value="tasks" className="flex-1">Tasks &amp; attribution</TabsTrigger>
+   317→        </TabsList>
+   318→
+   319→        <TabsContent value="wellbeing" className="mt-4 space-y-3">
+   320→          <div className="grid grid-cols-3 gap-2">
+   321→            <Card className="p-2.5 sm:p-3">
+   322→              <div className="flex items-center gap-1.5 text-muted-foreground text-[11px] sm:text-xs">
+   323→                <Smartphone className="size-3" /> Screen
+   324→              </div>
+   325→              <div className="text-lg sm:text-xl font-semibold tabular-nums">{formatMinutes(snap.screen_time_minutes)}</div>
+   326→            </Card>
+   327→            <Card className="p-2.5 sm:p-3">
+   328→              <div className="flex items-center gap-1.5 text-muted-foreground text-[11px] sm:text-xs">
+   329→                <Unlock className="size-3" /> Unlocks
+   330→              </div>
+   331→              <div className="text-lg sm:text-xl font-semibold tabular-nums">{snap.unlock_count}</div>
+   332→            </Card>
+   333→            <Card className="p-2.5 sm:p-3">
+   334→              <div className="flex items-center gap-1.5 text-muted-foreground text-[11px] sm:text-xs">
+   335→                <Timer className="size-3" /> On
+   336→              </div>
+   337→              <div className="text-lg sm:text-xl font-semibold tabular-nums">{formatMinutes(snap.screen_on_minutes)}</div>
+   338→            </Card>
+   339→          </div>
+   340→
+   341→          {/* Top apps */}
+   342→          <Card className="p-4">
+   343→            <div className="text-sm font-semibold mb-3">Most used applications</div>
+   344→            <div className="space-y-2.5">
+   345→              {topApps.map((a, i) => (
+   346→                <div key={a.id}>
+   347→                  <div className="flex items-center justify-between text-sm mb-1">
+   348→                    <span className="font-medium flex items-center gap-2">
+   349→                      <span className="size-2.5 rounded-sm" style={{ background: PIE_COLORS[i % PIE_COLORS.length] }} />
+   350→                      {a.app_name}
+   351→                      {watchlist.includes(a.app_name) && (
+   352→                        <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-400">watchlist</Badge>
+   353→                      )}
+   354→                    </span>
+   355→                    <span className="text-muted-foreground tabular-nums">
+   356→                      {formatMinutes(a.time_used_today_minutes)} · {a.launch_count}×
+   357→                    </span>
+   358→                  </div>
+   359→                  <Progress value={(a.time_used_today_minutes / maxAppMins) * 100} className="h-1.5" />
+   360→                </div>
+   361→              ))}
+   362→            </div>
+   363→          </Card>
+   364→
+   365→          {/* Pie + weekly */}
+   366→          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+   367→            <Card className="p-3">
+   368→              <div className="text-sm font-semibold mb-2">App split</div>
+   369→              <div className="h-40">
+   370→                <ResponsiveContainer width="100%" height="100%">
+   371→                  <PieChart>
+   372→                    <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={30} outerRadius={60} paddingAngle={2}>
+   373→                      {pieData.map((_, i) => (
+   374→                        <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+   375→                      ))}
+   376→                    </Pie>
+   377→                    <Tooltip formatter={(v: number) => formatMinutes(v)} contentStyle={{ fontSize: "12px", borderRadius: "8px" }} />
+   378→                  </PieChart>
+   379→                </ResponsiveContainer>
+   380→              </div>
+   381→            </Card>
+   382→            <Card className="p-3">
+   383→              <div className="text-sm font-semibold mb-2">Weekly screen time</div>
+   384→              <div className="h-40">
+   385→                <ResponsiveContainer width="100%" height="100%">
+   386→                  <BarChart data={weeklyData} margin={{ top: 5, right: 5, bottom: 0, left: -25 }}>
+   387→                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+   388→                    <XAxis dataKey="day" tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
+   389→                    <YAxis tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
+   390→                    <Tooltip formatter={(v: number) => formatMinutes(v)} contentStyle={{ fontSize: "12px", borderRadius: "8px" }} cursor={{ fill: "var(--muted)" }} />
+   391→                    <Bar dataKey="minutes" fill="var(--primary)" radius={[4, 4, 0, 0]} />
+   392→                  </BarChart>
+   393→                </ResponsiveContainer>
+   394→              </div>
+   395→            </Card>
+   396→          </div>
+   397→
+   398→          <p className="text-xs text-muted-foreground text-center">
+   399→            Read-only · Admin cannot modify this member&apos;s device settings or usage data.
+   400→          </p>
+   401→        </TabsContent>
+   402→
+   403→        <TabsContent value="tasks" className="mt-4 space-y-3">
+   404→          {/* Missed-task app attribution */}
+   405→          {overdueTasks.length > 0 && (
+   406→            <Card className="p-4 border-amber-300/50 bg-amber-50/30 dark:bg-amber-950/10">
+   407→              <div className="flex items-center gap-2 mb-3">
+   408→                <AlertTriangle className="size-4 text-amber-600" />
+   409→                <div className="text-sm font-semibold">Missed task app attribution</div>
+   410→              </div>
+   411→              <div className="space-y-3">
+   412→                {overdueTasks.map((t) => (
+   413→                  <MissedTaskAttribution
+   414→                    key={t.id}
+   415→                    task={t}
+   416→                    apps={topApps}
+   417→                    watchlist={watchlist}
+   418→                  />
+   419→                ))}
+   420→              </div>
+   421→            </Card>
+   422→          )}
+   423→
+   424→          {/* Full task history for this member */}
+   425→          <div>
+   426→            <div className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">
+   427→              {member.user?.display_name}&apos;s task history
+   428→            </div>
+   429→            <div className="space-y-2">
+   430→              {tasks.map((t) => (
+   431→                <Card key={t.id} className="p-3">
+   432→                  <div className="flex items-center justify-between gap-3">
+   433→                    <div className="min-w-0 flex-1">
+   434→                      <div className={`text-sm font-medium ${t.status === "completed" ? "line-through text-muted-foreground" : ""}`}>
+   435→                        {t.title}
+   436→                      </div>
+   437→                      <div className="text-xs text-muted-foreground mt-0.5">
+   438→                        Due {formatSmartDueDate(t.due_date)} · {t.assignment_mode === "open" ? "self-claimed" : "admin-assigned"}
+   439→                        {t.completed_at && ` · completed ${formatTimeAgo(t.completed_at)}`}
+   440→                      </div>
+   441→                    </div>
+   442→                    {t.status === "completed" ? (
+   443→                      <Badge variant="secondary" className="gap-1">
+   444→                        <CheckCircle2 className="size-3" /> Done
+   445→                      </Badge>
+   446→                    ) : t.status === "overdue" || (t.due_date && isPast(parseISO(t.due_date))) ? (
+   447→                      <Badge variant="destructive" className="gap-1">
+   448→                        <Clock className="size-3" /> Overdue
+   449→                      </Badge>
+   450→                    ) : (
+   451→                      <Badge variant="outline" className="gap-1">
+   452→                        <Loader2 className="size-3" /> {t.working_on_it ? "Working" : "Pending"}
+   453→                      </Badge>
+   454→                    )}
+   455→                  </div>
+   456→                </Card>
+   457→              ))}
+   458→              {tasks.length === 0 && (
+   459→                <Card className="p-6 text-center text-sm text-muted-foreground">
+   460→                  No tasks assigned to this member.
+   461→                </Card>
+   462→              )}
+   463→            </div>
+   464→          </div>
+   465→        </TabsContent>
+   466→      </Tabs>
+   467→    </div>
+   468→  );
+   469→}
+   470→
+   471→// ---------------------------------------------------------------------------
+   472→// Missed-task app attribution (Section 34) — fetches AI insight grounded in
+   473→// the consenting member's actual usage during the task window.
+   474→// ---------------------------------------------------------------------------
+   475→function MissedTaskAttribution({
+   476→  task,
+   477→  apps,
+   478→  watchlist,
+   479→}: {
+   480→  task: any;
+   481→  apps: any[];
+   482→  watchlist: string[];
+   483→}) {
+   484→  const [insight, setInsight] = useState<string | null>(null);
+   485→  const [loading, setLoading] = useState(false);
+   486→
+   487→  const watchlistUsage = apps.filter((a) => watchlist.includes(a.app_name));
+   488→  const totalWatchlistMins = watchlistUsage.reduce((s, a) => s + a.time_used_today_minutes, 0);
+   489→
+   490→  const fetchInsight = async () => {
+   491→    setLoading(true);
+   492→    try {
+   493→      const res = await fetch("/api/ai/missed-task", {
+   494→        method: "POST",
+   495→        headers: { "Content-Type": "application/json" },
+   496→        body: JSON.stringify({
+   497→          taskTitle: task.title,
+   498→          dueDate: task.due_date,
+   499→          watchlistApps: watchlistUsage.map((a) => ({ app: a.app_name, minutes: a.time_used_today_minutes })),
+   500→          totalWatchlistMinutes: totalWatchlistMins,
+   501→        }),
+   502→      });
+   503→      const data = await res.json();
+   504→      setInsight(data.note);
+   505→    } catch {
+   506→      setInsight("Unable to generate insight. Please try again.");
+   507→    } finally {
+   508→      setLoading(false);
+   509→    }
+   510→  };
+   511→
+   512→  return (
+   513→    <div className="rounded-md border border-amber-300/40 bg-card p-3">
+   514→      <div className="font-medium text-sm">{task.title}</div>
+   515→      <div className="text-xs text-muted-foreground mb-2">
+   516→        Was due {formatSmartDueDate(task.due_date)}
+   517→      </div>
+   518→      <div className="flex flex-wrap gap-1.5 mb-2">
+   519→        {watchlistUsage.map((a) => (
+   520→          <Badge key={a.id} variant="outline" className="text-[10px]">
+   521→            {a.app_name}: {formatMinutes(a.time_used_today_minutes)}
+   522→          </Badge>
+   523→        ))}
+   524→      </div>
+   525→      {totalWatchlistMins > 0 && (
+   526→        <p className="text-xs text-muted-foreground mb-2">
+   527→          Total watchlist time today: <span className="font-medium text-foreground">{formatMinutes(totalWatchlistMins)}</span>
+   528→        </p>
+   529→      )}
+   530→      {!insight ? (
+   531→        <Button size="sm" variant="secondary" onClick={fetchInsight} disabled={loading} className="h-7 text-xs">
+   532→          {loading ? (
+   533→            <><Loader2 className="size-3 mr-1 animate-spin" /> Analyzing…</>
+   534→          ) : (
+   535→            <><Sparkles className="size-3 mr-1" /> Generate AI insight</>
+   536→          )}
+   537→        </Button>
+   538→      ) : (
+   539→        <div className="rounded-md bg-muted/60 p-2.5 text-xs leading-relaxed">
+   540→          <div className="flex items-center gap-1.5 text-primary font-medium mb-1">
+   541→            <Sparkles className="size-3" /> AI insight
+   542→          </div>
+   543→          {insight}
+   544→        </div>
+   545→      )}
+   546→    </div>
+   547→  );
+   548→}
+   549→
+   550→// ---------------------------------------------------------------------------
+   551→// Admin Task Completion History — filterable table
+   552→// ---------------------------------------------------------------------------
+   553→function AdminTaskHistory() {
+   554→  const tasks = useSyncTask((s) => s.tasks);
+   555→  const teamMembers = useSyncTask((s) => s.teamMembers);
+   556→  const [filter, setFilter] = useState<"all" | "completed" | "overdue">("all");
+   557→
+   558→  const history = useMemo(() => {
+   559→    const sorted = [...tasks].sort((a, b) =>
+   560→      new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+   561→    );
+   562→    if (filter === "completed") return sorted.filter((t) => t.status === "completed");
+   563→    if (filter === "overdue") return sorted.filter((t) => t.status === "overdue" || (t.due_date && isPast(parseISO(t.due_date)) && t.status !== "completed"));
+   564→    return sorted;
+   565→  }, [tasks, filter]);
+   566→
+   567→  const findUser = (id: string | null) => teamMembers.find((m) => m.user_id === id)?.user;
+   568→
+   569→  return (
+   570→    <div>
+   571→      <div className="flex items-center justify-between mb-2">
+   572→        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+   573→          Task completion history
+   574→        </h2>
+   575→        <div className="flex gap-1">
+   576→          {(["all", "completed", "overdue"] as const).map((f) => (
+   577→            <Button
+   578→              key={f}
+   579→              size="sm"
+   580→              variant={filter === f ? "default" : "outline"}
+   581→              className="h-7 text-xs capitalize"
+   582→              onClick={() => setFilter(f)}
+   583→            >
+   584→              {f}
+   585→            </Button>
+   586→          ))}
+   587→        </div>
+   588→      </div>
+   589→      <Card className="p-0 overflow-hidden">
+   590→        <ScrollArea className="h-80">
+   591→          <div className="divide-y divide-border">
+   592→            {history.length === 0 && (
+   593→              <div className="p-6 text-sm text-muted-foreground text-center">No tasks match this filter.</div>
+   594→            )}
+   595→            {history.map((t) => {
+   596→              const assignee = findUser(t.assigned_to);
+   597→              const creator = findUser(t.created_by);
+   598→              return (
+   599→                <div key={t.id} className="p-3 flex items-center gap-3">
+   600→                  <div className={`size-2 rounded-full shrink-0 ${
+   601→                    t.status === "completed" ? "bg-primary" :
+   602→                    t.status === "overdue" || (t.due_date && isPast(parseISO(t.due_date))) ? "bg-destructive" : "bg-yellow-500"
+   603→                  }`} />
+   604→                  <div className="min-w-0 flex-1">
+   605→                    <div className="text-sm font-medium truncate">{t.title}</div>
+   606→                    <div className="text-xs text-muted-foreground">
+   607→                      {creator?.display_name ?? "—"} → {assignee?.display_name ?? "unclaimed"} · Due {formatSmartDueDate(t.due_date)}
+   608→                      {t.completed_at && ` · Completed ${formatTimeAgo(t.completed_at)}`}
+   609→                    </div>
+   610→                  </div>
+   611→                  <Badge variant="outline" className="text-[10px] capitalize shrink-0">
+   612→                    {t.assignment_mode === "open" ? "self-claimed" : "assigned"}
+   613→                  </Badge>
+   614→                </div>
+   615→              );
+   616→            })}
+   617→          </div>
+   618→        </ScrollArea>
+   619→      </Card>
+   620→    </div>
+   621→  );
+   622→}
+   623→

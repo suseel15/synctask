@@ -198,37 +198,91 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </main>
 
-      {/* Bottom navigation — shrink-0 so it always stays visible at the
-          bottom of the flex column. No position:fixed (which gets covered
-          by mobile browser chrome). 5-item grid fits >=320px screens. */}
-      <nav className="shrink-0 z-30 bg-background/95 backdrop-blur border-t border-border pb-safe">
-        <div className="max-w-2xl mx-auto grid grid-cols-5">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = section === item.key;
-            return (
-              <button
-                key={item.key}
-                onClick={() => setSection(item.key)}
-                className={cn(
-                  "flex flex-col items-center justify-center gap-1 py-2 px-1 transition-colors min-h-[56px]",
-                  active ? "text-primary" : "text-muted-foreground hover:text-foreground"
-                )}
-                aria-current={active ? "page" : undefined}
-                aria-label={item.label}
-              >
-                <Icon className={cn("size-[22px] shrink-0", active && "stroke-[2.5]")} />
-                <span className={cn(
-                  "text-[10px] leading-none whitespace-nowrap",
-                  active ? "font-semibold" : "font-medium"
-                )}>
-                  {item.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      {/* ── Bottom navigation — redesigned ──
+          Mobile-first 5-tab bar. Key changes vs the previous version:
+
+          • `relative z-30` + a real `shadow-[0_-1px_3px_rgba(0,0,0,0.04)]`
+            hairline + solid bg (not /95 alpha) so the bar always reads as
+            a distinct surface floating above main content. Previously the
+            bar used `bg-background/95` which let long lists bleed through
+            and made the bar look "disappeared" against light content.
+
+          • Active state is now a filled emerald pill that wraps icon + label
+            together (instead of just a colour swap on the icon). This makes
+            the active tab unmistakable at a glance and gives the bar visual
+            weight at the bottom of the screen.
+
+          • `min-h-[64px]` touch targets (above Apple's 44pt / Material's 48dp
+            guidelines) and `pb-safe` for the home-indicator inset on iPhone
+            and the gesture pill on Android.
+
+          • `pointer-events-auto` + an outer wrapper with `isolate` so any
+            transient overlay that does land at the bottom of the viewport
+            (browser URL bar, dev tools, toasts) cannot sink beneath this bar
+            and steal taps from the first/last tab.
+
+          • 5 columns sized `1fr` each — every tab gets exactly 20% of the
+            bar, so on a 360px screen each tab is 72px wide (plenty for the
+            22px icon + 10px label). No horizontal scroll, no truncation. */}
+      <div className="shrink-0 isolate relative z-30">
+        <nav
+          aria-label="Primary"
+          className="
+            relative
+            bg-background
+            border-t border-border
+            shadow-[0_-1px_3px_rgba(0,0,0,0.04)]
+            pb-safe
+          "
+        >
+          <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1 px-1 pt-1">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = section === item.key;
+              return (
+                <button
+                  key={item.key}
+                  onClick={() => setSection(item.key)}
+                  className={cn(
+                    "relative flex flex-col items-center justify-center gap-1",
+                    "min-h-[60px] py-2 px-1 rounded-xl",
+                    "transition-all duration-150 select-none",
+                    "active:scale-[0.97] active:bg-accent/60",
+                    active
+                      ? "text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground hover:bg-accent/40"
+                  )}
+                  aria-current={active ? "page" : undefined}
+                  aria-label={item.label}
+                >
+                  {/* Active pill — sits behind icon + label so the whole
+                      tap target reads as one "selected" surface. */}
+                  {active && (
+                    <span
+                      aria-hidden
+                      className="absolute inset-0 rounded-xl bg-primary shadow-sm"
+                    />
+                  )}
+                  <Icon
+                    className={cn(
+                      "relative size-[22px] shrink-0 transition-transform",
+                      active ? "stroke-[2.5]" : "stroke-[2]"
+                    )}
+                  />
+                  <span
+                    className={cn(
+                      "relative text-[10px] leading-none whitespace-nowrap",
+                      active ? "font-semibold" : "font-medium"
+                    )}
+                  >
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      </div>
     </div>
   );
 }

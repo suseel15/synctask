@@ -21,7 +21,9 @@ export function FocusSection() {
   const [running, setRunning] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [tasksCompleted, setTasksCompleted] = useState(0);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  // Use ReturnType<typeof setInterval> so this compiles cleanly in both
+  // Node (Timeout) and browser (number) type contexts.
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const completeRef = useRef<(success: boolean) => void>(() => {});
 
   const focusSessions = useSyncTask((s) => s.focusSessions);
@@ -41,6 +43,8 @@ export function FocusSection() {
     toast.success(success ? "Focus session complete!" : "Session ended");
   };
 
+  // Keep the ref pointed at the latest `complete` closure so the interval
+  // callback always sees the current `duration` and `tasksCompleted`.
   useEffect(() => {
     completeRef.current = complete;
   });
@@ -50,7 +54,7 @@ export function FocusSection() {
     intervalRef.current = setInterval(() => {
       setSecondsLeft((s) => {
         if (s <= 1) {
-          clearInterval(intervalRef.current!);
+          if (intervalRef.current) clearInterval(intervalRef.current);
           completeRef.current(true);
           return 0;
         }

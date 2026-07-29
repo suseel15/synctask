@@ -132,3 +132,22 @@
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 }
+
+/* Extra-small breakpoint — phones in portrait below 400px.
+   Tailwind v4 doesn't ship an `xs` variant by default. */
+@custom-variant xs (@media (min-width: 360px));
+
+/* Horizontal scroll-snap helpers for the bottom nav. */
+@utility scroll-snap-x {
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+}
+@utility scroll-snap-start {
+  scroll-snap-align: start;
+}
+
+/* Prevent iOS rubber-band scroll bleed inside the bottom nav. */
+nav button {
+  -webkit-touch-callout: none;
+  user-select: none;
+}

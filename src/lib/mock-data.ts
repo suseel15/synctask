@@ -173,8 +173,8 @@ export const DEMO_USER_SETTINGS: UserSettings = {
 export const DEMO_NOTIFICATIONS: AppNotification[] = [
   { id: "n_1", team_id: DEMO_TEAM.id, connection_id: null, recipient_id: CURRENT_USER_ID, type: "help_requested", payload: { from: "Jamie Chen", task: "Customer interview synthesis notes" }, read_at: null, created_at: new Date(Date.now() - 1000 * 60 * 360).toISOString() },
   { id: "n_2", team_id: DEMO_TEAM.id, connection_id: null, recipient_id: CURRENT_USER_ID, type: "task_completed", payload: { from: "Priya Patel", task: "Set up analytics dashboards" }, read_at: null, created_at: new Date(Date.now() - 1000 * 60 * 20).toISOString() },
-  { id: "n_3", team_id: DEMO_TEAM.id, connection_id: null, recipient_id: CURRENT_USER_ID, type: "task_claimed", payload: { from: "Lina Park", task: "Update onboarding copy" }, read_at: new Date(Date.now() - 1000 * 60 * 120).toISOString() },
-  { id: "n_4", team_id: null, connection_id: null, recipient_id: CURRENT_USER_ID, type: "usage_nudge", payload: { msg: "You've crossed 3h screen time today" }, read_at: new Date(Date.now() - 1000 * 60 * 30).toISOString() },
+  { id: "n_3", team_id: DEMO_TEAM.id, connection_id: null, recipient_id: CURRENT_USER_ID, type: "task_claimed", payload: { from: "Lina Park", task: "Update onboarding copy" }, read_at: null, created_at: new Date(Date.now() - 1000 * 60 * 120).toISOString() },
+  { id: "n_4", team_id: null, connection_id: null, recipient_id: CURRENT_USER_ID, type: "usage_nudge", payload: { msg: "You've crossed 3h screen time today" }, read_at: null, created_at: new Date(Date.now() - 1000 * 60 * 30).toISOString() },
 ];
 
 // Team-member usage (for admin monitoring views)

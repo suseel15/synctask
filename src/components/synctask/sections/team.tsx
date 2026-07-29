@@ -40,6 +40,8 @@ function WorkloadColumn({
   members: TeamMember[];
   accent: string;
 }) {
+  // Subscribe reactively so the presence dot updates when members go online/offline.
+  const presence = useSyncTask((s) => s.presence);
   return (
     <Card className="p-3 flex-1 min-w-0">
       <div className="flex items-center justify-between mb-2">
@@ -54,7 +56,7 @@ function WorkloadColumn({
           <p className="text-xs text-muted-foreground py-3 text-center">No one</p>
         ) : (
           members.map((m) => {
-            const presence = useSyncTask.getState().presence[m.user_id];
+            const p = presence[m.user_id];
             return (
               <div key={m.id} className="rounded-md border border-border p-2 bg-card">
                 <div className="flex items-center gap-2">
@@ -66,15 +68,15 @@ function WorkloadColumn({
                     </Avatar>
                     <span
                       className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background ${
-                        presence?.status === "online" ? "bg-primary" :
-                        presence?.status === "away" ? "bg-yellow-500" : "bg-muted-foreground/40"
+                        p?.status === "online" ? "bg-primary" :
+                        p?.status === "away" ? "bg-yellow-500" : "bg-muted-foreground/40"
                       }`}
                     />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium truncate">{m.user?.display_name}</div>
                     <div className="text-xs text-muted-foreground">
-                      {presence ? `Last seen ${formatTimeAgo(presence.last_seen)}` : "—"}
+                      {p ? `Last seen ${formatTimeAgo(p.last_seen)}` : "—"}
                     </div>
                   </div>
                 </div>

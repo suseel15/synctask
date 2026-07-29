@@ -73,7 +73,7 @@ export function AIAssistantPanel({ compact = false }: { compact?: boolean }) {
     setInput("");
     setLoading(true);
     try {
-      const res = await fetch("/api/ai?XTransformPort=3000", {
+      const res = await fetch("/api/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: q, context: buildContext() }),

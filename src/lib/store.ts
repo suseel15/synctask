@@ -8,7 +8,7 @@ import type {
   User, Team, TeamMember, Connection, Task, Activity,
   AppNotification, UsageSnapshot, AppUsageRow, DailyUsageArchive,
   FocusSession, ProductivityScore, UserSettings, Mode, SectionKey,
-  WorkloadStatus, PresenceStatus,
+  WorkloadStatus, PresenceStatus, Role,
 } from "@/types";
 import {
   CURRENT_USER, CURRENT_USER_ID, DEMO_TEAM, DEMO_TEAM_MEMBERS,
@@ -237,7 +237,7 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
       ),
     }));
     get().addActivity({
-      team_id: get().team?.id,
+      team_id: get().team?.id ?? null,
       connection_id: null,
       task_id: null,
       action_type: consent ? "consent_granted" : "consent_revoked",

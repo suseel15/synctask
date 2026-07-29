@@ -121,11 +121,11 @@ export function DashboardSection() {
             <div className="text-4xl font-bold tracking-tight">{score?.score ?? "—"}</div>
             <div className="text-sm text-muted-foreground pb-1">/ 100</div>
           </div>
-          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span>Completion rate: {Math.round((score?.factors.completion_rate ?? 0) * 100)}%</span>
-            <span>On-time: {Math.round((score?.factors.on_time_rate ?? 0) * 100)}%</span>
-            <span>Focus: {score?.factors.focus_time_minutes ?? 0}m</span>
-            <span>Screen balance: {Math.round((score?.factors.screen_time_balance ?? 0) * 100)}%</span>
+          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] sm:text-xs text-muted-foreground">
+            <span className="truncate">Completion: {Math.round((score?.factors.completion_rate ?? 0) * 100)}%</span>
+            <span className="truncate">On-time: {Math.round((score?.factors.on_time_rate ?? 0) * 100)}%</span>
+            <span className="truncate">Focus: {score?.factors.focus_time_minutes ?? 0}m</span>
+            <span className="truncate">Balance: {Math.round((score?.factors.screen_time_balance ?? 0) * 100)}%</span>
           </div>
         </Card>
 

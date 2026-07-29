@@ -130,7 +130,7 @@ export function TaskCard({ task }: { task: Task }) {
                   className="h-8"
                 >
                   <Loader2 className={cn("size-3.5 mr-1", task.working_on_it && "animate-spin")} />
-                  {task.working_on_it ? "Working on it" : "I&apos;m working on it"}
+                  {task.working_on_it ? "Working on it" : "I'm working on it"}
                 </Button>
               )}
               {(isMine || isUnclaimed) && (

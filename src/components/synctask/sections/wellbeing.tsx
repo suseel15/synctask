@@ -101,7 +101,7 @@ export function WellbeingSection() {
       <div className="grid grid-cols-3 gap-2">
         <StatTile
           icon={Smartphone}
-          label="Screen time"
+          label="Screen"
           value={formatMinutes(usage.screen_time_minutes)}
           hint="today"
         />
@@ -113,7 +113,7 @@ export function WellbeingSection() {
         />
         <StatTile
           icon={Timer}
-          label="Screen on"
+          label="On"
           value={formatMinutes(usage.screen_on_minutes)}
           hint="today"
         />

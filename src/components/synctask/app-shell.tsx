@@ -54,6 +54,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const currentUser = useSyncTask((s) => s.currentUser);
   const notifications = useSyncTask((s) => s.notifications);
   const markAllRead = useSyncTask((s) => s.markAllNotificationsRead);
+  const mode = useSyncTask((s) => s.mode);
   const unread = notifications.filter((n) => !n.read_at).length;
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -65,18 +66,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     .slice(0, 2)
     .join("");
 
+  const modeLabel = mode === "team" ? "Team Mode" : mode === "duo" ? "Duo Mode" : "Solo Mode";
+
   return (
     <div className="min-h-screen flex flex-col bg-background">
       {/* Top bar */}
       <header className="sticky top-0 z-30 bg-background/80 backdrop-blur border-b border-border pt-safe">
-        <div className="max-w-2xl mx-auto flex items-center justify-between px-4 h-14">
-          <div className="flex items-center gap-2">
-            <div className="size-8 rounded-lg bg-primary text-primary-foreground grid place-items-center font-bold">
+        <div className="max-w-2xl mx-auto flex items-center justify-between px-3 sm:px-4 h-14">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="size-8 rounded-lg bg-primary text-primary-foreground grid place-items-center font-bold shrink-0">
               S
             </div>
-            <div className="font-semibold tracking-tight">SyncTask</div>
-            <Badge variant="secondary" className="ml-1 hidden sm:inline-flex">
-              {useSyncTask.getState().mode === "team" ? "Team Mode" : "Duo Mode"}
+            <div className="font-semibold tracking-tight truncate">SyncTask</div>
+            <Badge variant="secondary" className="ml-1 hidden xs:inline-flex shrink-0">
+              {modeLabel}
             </Badge>
           </div>
           <div className="flex items-center gap-1">
@@ -131,16 +134,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               {String(n.payload.from ? `${n.payload.from} ` : "")}
                               {humanizeType(n.type)}
                             </p>
-                            {n.payload.task && (
+                            {n.payload.task ? (
                               <p className="text-sm text-muted-foreground mt-0.5 truncate">
                                 {String(n.payload.task)}
                               </p>
-                            )}
-                            {n.payload.msg && (
+                            ) : null}
+                            {n.payload.msg ? (
                               <p className="text-sm text-muted-foreground mt-0.5">
                                 {String(n.payload.msg)}
                               </p>
-                            )}
+                            ) : null}
                             <p className="text-xs text-muted-foreground mt-1">
                               {formatTimeAgo(n.created_at)}
                             </p>
@@ -163,13 +166,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Main scrollable content */}
-      <main className="flex-1 max-w-2xl w-full mx-auto px-4 pb-28 pt-4">
+      <main className="flex-1 max-w-2xl w-full mx-auto px-3 sm:px-4 pb-32 pt-4">
         {children}
       </main>
 
-      {/* Bottom navigation — persistent, mobile-first */}
+      {/* Bottom navigation — persistent, mobile-first.
+          8 items is too many for grid-cols-8 on a 360px screen;
+          we use a horizontal scroll-snap container so all items
+          remain reachable without shrinking labels to illegibility. */}
       <nav className="sticky bottom-0 z-30 bg-background/95 backdrop-blur border-t border-border pb-safe">
-        <div className="max-w-2xl mx-auto grid grid-cols-8 gap-0.5 px-1">
+        <div className="max-w-2xl mx-auto flex items-stretch gap-0.5 px-1 overflow-x-auto no-scrollbar scroll-snap-x">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = section === item.key;
@@ -178,14 +184,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={item.key}
                 onClick={() => setSection(item.key)}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-0.5 py-2 rounded-md transition-colors min-h-[44px]",
+                  "flex flex-col items-center justify-center gap-0.5 py-2 px-2.5 rounded-md transition-colors min-h-[52px] min-w-[56px] shrink-0 scroll-snap-start",
                   active ? "text-primary" : "text-muted-foreground hover:text-foreground"
                 )}
                 aria-current={active ? "page" : undefined}
                 aria-label={item.label}
               >
-                <Icon className="size-[18px]" />
-                <span className="text-[10px] font-medium leading-none">{item.label}</span>
+                <Icon className="size-[20px] shrink-0" />
+                <span className="text-[10px] font-medium leading-none whitespace-nowrap">{item.label}</span>
               </button>
             );
           })}

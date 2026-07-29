@@ -27,10 +27,10 @@ export function CalendarSection() {
   const selectedTasks = tasksByDate.get(selectedKey) ?? [];
 
   // Build modifiers for the calendar
-  const hasTask = (date: Date) => tasksByDate.has(format(date, "yyyy-MM-dd"));
-  const allCompleted = (date: Date) => {
+  const hasTask = (date: Date): boolean => tasksByDate.has(format(date, "yyyy-MM-dd"));
+  const allCompleted = (date: Date): boolean => {
     const arr = tasksByDate.get(format(date, "yyyy-MM-dd"));
-    return arr && arr.length > 0 && arr.every((t) => t.status === "completed");
+    return !!arr && arr.length > 0 && arr.every((t) => t.status === "completed");
   };
 
   return (
@@ -46,8 +46,8 @@ export function CalendarSection() {
           selected={selected}
           onSelect={(d) => d && setSelected(d)}
           modifiers={{
-            hasTask: (d) => hasTask(d),
-            allDone: (d) => allCompleted(d),
+            hasTask,
+            allDone: allCompleted,
           }}
           modifiersClassNames={{
             hasTask: "relative after:absolute after:bottom-1 after:left-1/2 after:-translate-x-1/2 after:size-1 after:rounded-full after:bg-primary",

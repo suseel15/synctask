@@ -40,6 +40,7 @@ export function AdminSection() {
   const tasks = useSyncTask((s) => s.tasks);
   const memberUsage = useSyncTask((s) => s.memberUsage);
   const setConsent = useSyncTask((s) => s.setMonitoringConsent);
+  const watchlistApps = useSyncTask((s) => s.team?.watchlist_apps ?? ["WhatsApp", "Instagram", "YouTube"]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
@@ -59,7 +60,7 @@ export function AdminSection() {
         onBack={() => setSelectedId(null)}
         usage={memberUsage[selected.user_id]}
         tasks={tasks.filter((t) => t.assigned_to === selected.user_id)}
-        watchlist={useSyncTask.getState().team?.watchlist_apps ?? ["WhatsApp", "Instagram", "YouTube"]}
+        watchlist={watchlistApps}
       />
     );
   }
@@ -158,20 +159,20 @@ function AdminSummaryStats() {
 
   return (
     <div className="grid grid-cols-3 gap-2">
-      <Card className="p-3">
-        <div className="text-xs text-muted-foreground">Completed</div>
-        <div className="text-2xl font-semibold">{completed.length}</div>
-        <div className="text-xs text-muted-foreground">tasks</div>
+      <Card className="p-2.5 sm:p-3">
+        <div className="text-[11px] sm:text-xs text-muted-foreground truncate">Completed</div>
+        <div className="text-xl sm:text-2xl font-semibold tabular-nums">{completed.length}</div>
+        <div className="text-[11px] sm:text-xs text-muted-foreground">tasks</div>
       </Card>
-      <Card className="p-3">
-        <div className="text-xs text-muted-foreground">Open pool</div>
-        <div className="text-2xl font-semibold">{openPool.length}</div>
-        <div className="text-xs text-muted-foreground">unclaimed</div>
+      <Card className="p-2.5 sm:p-3">
+        <div className="text-[11px] sm:text-xs text-muted-foreground truncate">Open pool</div>
+        <div className="text-xl sm:text-2xl font-semibold tabular-nums">{openPool.length}</div>
+        <div className="text-[11px] sm:text-xs text-muted-foreground">unclaimed</div>
       </Card>
-      <Card className="p-3">
-        <div className="text-xs text-muted-foreground">Sharing</div>
-        <div className="text-2xl font-semibold">{sharing}/{total}</div>
-        <div className="text-xs text-muted-foreground">members</div>
+      <Card className="p-2.5 sm:p-3">
+        <div className="text-[11px] sm:text-xs text-muted-foreground truncate">Sharing</div>
+        <div className="text-xl sm:text-2xl font-semibold tabular-nums">{sharing}/{total}</div>
+        <div className="text-[11px] sm:text-xs text-muted-foreground">members</div>
       </Card>
     </div>
   );
@@ -212,24 +213,24 @@ function MemberRow({
           className={`flex-1 min-w-0 text-left ${member.monitoring_consent ? "hover:opacity-80" : "cursor-default"}`}
         >
           <div className="font-medium text-sm truncate">{member.user?.display_name}</div>
-          <div className="text-xs text-muted-foreground">
+          <div className="text-xs text-muted-foreground truncate">
             {member.monitoring_consent
               ? todayScreenTime != null
-                ? `Today: ${formatMinutes(todayScreenTime)} screen time · tap to view`
+                ? `Today: ${formatMinutes(todayScreenTime)} · tap to view`
                 : "Loading usage…"
               : "Not sharing usage data"}
           </div>
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <ConsentBadge status={member.monitoring_consent ? "sharing" : "not_sharing"} />
+          <ConsentBadge status={member.monitoring_consent ? "sharing" : "not_sharing"} className="hidden sm:inline-flex" />
           <Button
             variant="ghost"
             size="sm"
-            className="text-xs h-7"
+            className="text-xs h-7 px-2"
             onClick={onToggleConsent}
           >
-            {member.monitoring_consent ? "Revoke" : "Simulate grant"}
+            {member.monitoring_consent ? "Revoke" : "Grant"}
           </Button>
         </div>
       </div>
@@ -317,23 +318,23 @@ function MemberDetail({
 
         <TabsContent value="wellbeing" className="mt-4 space-y-3">
           <div className="grid grid-cols-3 gap-2">
-            <Card className="p-3">
-              <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
-                <Smartphone className="size-3" /> Screen time
+            <Card className="p-2.5 sm:p-3">
+              <div className="flex items-center gap-1.5 text-muted-foreground text-[11px] sm:text-xs">
+                <Smartphone className="size-3" /> Screen
               </div>
-              <div className="text-xl font-semibold">{formatMinutes(snap.screen_time_minutes)}</div>
+              <div className="text-lg sm:text-xl font-semibold tabular-nums">{formatMinutes(snap.screen_time_minutes)}</div>
             </Card>
-            <Card className="p-3">
-              <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
+            <Card className="p-2.5 sm:p-3">
+              <div className="flex items-center gap-1.5 text-muted-foreground text-[11px] sm:text-xs">
                 <Unlock className="size-3" /> Unlocks
               </div>
-              <div className="text-xl font-semibold">{snap.unlock_count}</div>
+              <div className="text-lg sm:text-xl font-semibold tabular-nums">{snap.unlock_count}</div>
             </Card>
-            <Card className="p-3">
-              <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
-                <Timer className="size-3" /> Screen on
+            <Card className="p-2.5 sm:p-3">
+              <div className="flex items-center gap-1.5 text-muted-foreground text-[11px] sm:text-xs">
+                <Timer className="size-3" /> On
               </div>
-              <div className="text-xl font-semibold">{formatMinutes(snap.screen_on_minutes)}</div>
+              <div className="text-lg sm:text-xl font-semibold tabular-nums">{formatMinutes(snap.screen_on_minutes)}</div>
             </Card>
           </div>
 
@@ -489,7 +490,7 @@ function MissedTaskAttribution({
   const fetchInsight = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/ai/missed-task?XTransformPort=3000", {
+      const res = await fetch("/api/ai/missed-task", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

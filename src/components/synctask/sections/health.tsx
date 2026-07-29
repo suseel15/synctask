@@ -39,7 +39,7 @@ function StatTile({
   );
 }
 
-export function WellbeingSection() {
+export function HealthSection() {
   const usage = useSyncTask((s) => s.usageSnapshot);
   const appUsage = useSyncTask((s) => s.appUsage);
   const weekly = useSyncTask((s) => s.weeklyArchive);
@@ -49,7 +49,7 @@ export function WellbeingSection() {
   if (!usage) {
     return (
       <div className="space-y-4">
-        <SectionHeader title="Monitor" />
+        <SectionHeader title="Health" />
         <Card className="p-6 text-center text-sm text-muted-foreground">
           Usage tracking is off. Enable it in Settings to see your screen time insights.
         </Card>
@@ -81,7 +81,7 @@ export function WellbeingSection() {
   return (
     <div className="space-y-4">
       <SectionHeader
-        title="Monitor"
+        title="Health"
         subtitle="Phone usage captured from your Android system (UsageStatsManager)."
         action={settings.usage_tracking_enabled && <ConsentBadge status="self" />}
       />

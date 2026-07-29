@@ -41,7 +41,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: "dashboard", label: "Home",      icon: LayoutDashboard },
   { key: "tasks",     label: "Tasks",     icon: CheckSquare },
   { key: "calendar",  label: "Calendar",  icon: CalendarDays },
-  { key: "wellbeing", label: "Monitor",   icon: Activity },
+  { key: "health",    label: "Health",    icon: Activity },
   { key: "admin",     label: "Admin",     icon: Shield },
 ];
 

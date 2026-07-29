@@ -45,6 +45,12 @@ interface SyncTaskState {
   memberUsage: typeof MEMBER_USAGE_BY_USER;
   // selected admin view
   selectedMemberId: string | null;
+  // ── Addition 1: Compulsory monitoring gate ──
+  // True when the member has granted Android Usage Access to SyncTask AND
+  // monitoring_consent is true. While this is false (for a team-mode member),
+  // the ConsentGate component intercepts the entire app and the dashboard is
+  // unreachable. Duo / solo users are unaffected.
+  usageAccessGranted: boolean;
 
   // pub/sub
   _listeners: Set<Listener>;
@@ -65,6 +71,13 @@ interface SyncTaskState {
   requestHelp: (taskId: string) => void;
   setMonitoringConsent: (memberId: string, consent: boolean) => void;
   setSelectedMember: (id: string | null) => void;
+  // Addition 1 — gate actions
+  setUsageAccessGranted: (granted: boolean) => void;
+  // Convenience: completes the full gate flow in one call — marks the OS-level
+  // Usage Access as granted AND flips monitoring_consent=true on the current
+  // user's team_members row. Used by ConsentGate after the member returns
+  // from Android Settings with permission granted.
+  completeMonitoringGate: () => void;
   addActivity: (a: Omit<Activity, "id" | "created_at" | "user_id"> & { user_id?: string }) => void;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
@@ -97,6 +110,10 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
   presence: DEMO_PRESENCE,
   memberUsage: MEMBER_USAGE_BY_USER,
   selectedMemberId: null,
+  // Default true for the demo — the current user (Alex Morgan / admin) is
+  // already past the gate. Set to false in real auth flow when a team member
+  // logs in without monitoring_consent=true. See completeMonitoringGate().
+  usageAccessGranted: true,
   _listeners: new Set(),
 
   setSection: (s) => set({ section: s }),
@@ -247,6 +264,36 @@ export const useSyncTask = create<SyncTaskState>((set, get) => ({
 
   setSelectedMember: (id) => set({ selectedMemberId: id }),
 
+  // ── Addition 1: gate actions ──
+  setUsageAccessGranted: (granted) => set({ usageAccessGranted: granted }),
+
+  // Called by ConsentGate after the member returns from Android Settings →
+  // Usage Access with permission granted. Flips the OS flag AND mirrors it
+  // to monitoring_consent on the current user's team_members row (so RLS
+  // immediately allows admin SELECTs on their usage rows).
+  completeMonitoringGate: () => {
+    const userId = get().currentUser.id;
+    const member = get().teamMembers.find((m) => m.user_id === userId);
+    set((st) => ({
+      usageAccessGranted: true,
+      teamMembers: st.teamMembers.map((m) =>
+        m.user_id === userId
+          ? { ...m, monitoring_consent: true, monitoring_consent_at: new Date().toISOString() }
+          : m
+      ),
+      settings: { ...st.settings, usage_tracking_enabled: true },
+    }));
+    if (member) {
+      get().addActivity({
+        team_id: get().team?.id ?? null,
+        connection_id: null,
+        task_id: null,
+        action_type: "consent_granted",
+      });
+    }
+    get().emit("consent:change", { memberId: member?.id, consent: true });
+    get().emit("monitoring:gate_completed", {});
+  },
   markNotificationRead: (id) =>
     set((st) => ({
       notifications: st.notifications.map((n) =>

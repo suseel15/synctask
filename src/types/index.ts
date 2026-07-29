@@ -190,7 +190,7 @@ export type SectionKey =
   | "dashboard"
   | "tasks"
   | "calendar"
-  | "wellbeing"
+  | "health"
   | "focus"
   | "team"
   | "admin"

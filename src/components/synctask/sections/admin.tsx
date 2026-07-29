@@ -35,10 +35,10 @@ function initials(name: string) {
 // ---------------------------------------------------------------------------
 // Admin Dashboard — three sub-tabs:
 //   • Workload  — open pool, team status, summary stats
-//   • Wellbeing — member selector + consent-gated individual detail view
-//   • History   — task completion history (tap a name → deep-link to Wellbeing)
+//   • Health    — member selector + consent-gated individual detail view
+//   • History   — task completion history (tap a name → deep-link to Health)
 // ---------------------------------------------------------------------------
-type AdminTab = "workload" | "wellbeing" | "history";
+type AdminTab = "workload" | "health" | "history";
 
 export function AdminSection() {
   const teamMembers = useSyncTask((s) => s.teamMembers);
@@ -52,9 +52,9 @@ export function AdminSection() {
   const [query, setQuery] = useState("");
 
   // Deep-link handler — called from Task History when admin taps a member name.
-  // Switches to the Wellbeing tab and opens the detail view for that member
+  // Switches to the Health tab and opens the detail view for that member
   // (subject to live consent re-verification inside MemberDetail).
-  const openMemberWellbeing = (memberId: string) => {
+  const openMemberHealth = (memberId: string) => {
     const m = teamMembers.find((x) => x.user_id === memberId);
     if (!m) return;
     if (!m.monitoring_consent) {
@@ -62,7 +62,7 @@ export function AdminSection() {
       return;
     }
     setSelectedId(memberId);
-    setTab("wellbeing");
+    setTab("health");
   };
 
   // Selected member is derived from current teamMembers so consent changes
@@ -70,14 +70,14 @@ export function AdminSection() {
   const selected = selectedId ? teamMembers.find((m) => m.user_id === selectedId) : null;
   const selectedConsent = selected?.monitoring_consent ?? false;
 
-  // ── Wellbeing tab → can render either the selector list OR the detail view
-  if (tab === "wellbeing" && selected && selectedConsent) {
+  // ── Health tab → can render either the selector list OR the detail view
+  if (tab === "health" && selected && selectedConsent) {
     return (
       <div className="space-y-4">
         <SubTabHeader
-          active="wellbeing"
+          active="health"
           onTab={setTab}
-          onBackToWellbeingList={() => setSelectedId(null)}
+          onBackToHealthList={() => setSelectedId(null)}
         />
         <MemberDetail
           member={selected}
@@ -91,13 +91,13 @@ export function AdminSection() {
   }
 
   // Consent was revoked while detail was open → show the gate
-  if (tab === "wellbeing" && selected && !selectedConsent) {
+  if (tab === "health" && selected && !selectedConsent) {
     return (
       <div className="space-y-4">
         <SubTabHeader
-          active="wellbeing"
+          active="health"
           onTab={setTab}
-          onBackToWellbeingList={() => setSelectedId(null)}
+          onBackToHealthList={() => setSelectedId(null)}
         />
         <Card className="p-8 text-center">
           <ShieldOff className="size-10 text-muted-foreground mx-auto mb-3" />
@@ -124,12 +124,12 @@ export function AdminSection() {
       {tab === "workload" && (
         <>
           <AdminSummaryStats />
-          <AdminOpenPool onOpenMember={openMemberWellbeing} />
+          <AdminOpenPool onOpenMember={openMemberHealth} />
         </>
       )}
 
-      {tab === "wellbeing" && (
-        <WellbeingMemberSelector
+      {tab === "health" && (
+        <HealthMemberSelector
           query={query}
           setQuery={setQuery}
           onOpenMember={(id) => setSelectedId(id)}
@@ -144,14 +144,14 @@ export function AdminSection() {
       )}
 
       {tab === "history" && (
-        <AdminTaskHistory onOpenMember={openMemberWellbeing} />
+        <AdminTaskHistory onOpenMember={openMemberHealth} />
       )}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Sub-tab navigation — Workload | Wellbeing | History
+// Sub-tab navigation — Workload | Health | History
 // ---------------------------------------------------------------------------
 function SubTabs({ active, onTab }: { active: AdminTab; onTab: (t: AdminTab) => void }) {
   const teamMembers = useSyncTask((s) => s.teamMembers);
@@ -159,7 +159,7 @@ function SubTabs({ active, onTab }: { active: AdminTab; onTab: (t: AdminTab) => 
 
   const tabs: { key: AdminTab; label: string; badge?: string }[] = [
     { key: "workload",  label: "Workload" },
-    { key: "wellbeing", label: "Wellbeing", badge: String(sharingCount) },
+    { key: "health", label: "Health", badge: String(sharingCount) },
     { key: "history",   label: "History" },
   ];
 
@@ -197,15 +197,15 @@ function SubTabs({ active, onTab }: { active: AdminTab; onTab: (t: AdminTab) => 
 function SubTabHeader({
   active,
   onTab,
-  onBackToWellbeingList,
+  onBackToHealthList,
 }: {
   active: AdminTab;
   onTab: (t: AdminTab) => void;
-  onBackToWellbeingList: () => void;
+  onBackToHealthList: () => void;
 }) {
   return (
     <div className="flex items-center gap-2">
-      <Button variant="ghost" size="sm" onClick={onBackToWellbeingList} className="gap-1">
+      <Button variant="ghost" size="sm" onClick={onBackToHealthList} className="gap-1">
         <ArrowLeft className="size-4" /> Members
       </Button>
       <div className="flex-1">
@@ -216,10 +216,10 @@ function SubTabHeader({
 }
 
 // ---------------------------------------------------------------------------
-// Wellbeing member selector — extracted so the empty/loading states are
+// Health member selector — extracted so the empty/loading states are
 // explicit per Section 4 of the spec.
 // ---------------------------------------------------------------------------
-function WellbeingMemberSelector({
+function HealthMemberSelector({
   query,
   setQuery,
   onOpenMember,
@@ -258,7 +258,7 @@ function WellbeingMemberSelector({
           <ShieldOff className="size-10 text-muted-foreground mx-auto mb-3" />
           <h2 className="text-base font-semibold">No members are currently sharing usage data</h2>
           <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
-            Each team member must opt in from their Profile → Privacy &amp; usage tracking. Once a member grants consent, their wellbeing view will appear here.
+            Each team member must opt in from their Profile → Privacy &amp; usage tracking. Once a member grants consent, their health view will appear here.
           </p>
         </Card>
       )}
@@ -291,7 +291,7 @@ function WellbeingMemberSelector({
 
 // ---------------------------------------------------------------------------
 // Admin Open Pool — shown on the Workload tab so the admin can see what's
-// unclaimed and quickly jump to a member's wellbeing view if relevant.
+// unclaimed and quickly jump to a member's health view if relevant.
 // ---------------------------------------------------------------------------
 function AdminOpenPool({ onOpenMember }: { onOpenMember: (id: string) => void }) {
   const tasks = useSyncTask((s) => s.tasks);
@@ -431,7 +431,7 @@ function MemberRow({
 }
 
 // ---------------------------------------------------------------------------
-// Individual Member Detail — re-verifies consent, renders the same wellbeing
+// Individual Member Detail — re-verifies consent, renders the same health
 // view the member sees themselves, plus task-window app attribution.
 // ---------------------------------------------------------------------------
 function MemberDetail({
@@ -447,7 +447,7 @@ function MemberDetail({
   tasks: any[];
   watchlist: string[];
 }) {
-  const [tab, setTab] = useState<"wellbeing" | "tasks">("wellbeing");
+  const [tab, setTab] = useState<"health" | "tasks">("health");
 
   if (!usage) {
     return (
@@ -493,13 +493,13 @@ function MemberDetail({
         </div>
       </Card>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as "wellbeing" | "tasks")}>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as "health" | "tasks")}>
         <TabsList className="w-full">
-          <TabsTrigger value="wellbeing" className="flex-1">Wellbeing</TabsTrigger>
+          <TabsTrigger value="health" className="flex-1">Health</TabsTrigger>
           <TabsTrigger value="tasks" className="flex-1">Tasks &amp; attribution</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="wellbeing" className="mt-4 space-y-3">
+        <TabsContent value="health" className="mt-4 space-y-3">
           <div className="grid grid-cols-3 gap-2">
             <Card className="p-2.5 sm:p-3">
               <div className="flex items-center gap-1.5 text-muted-foreground text-[11px] sm:text-xs">
@@ -678,7 +678,8 @@ function MissedTaskAttribution({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           taskTitle: task.title,
-          dueDate: task.due_date,
+          taskCreatedAt: task.created_at,   // Addition 3 — scope window from creation
+          taskDueDate: task.due_date,        // → to due date (or now if still overdue)
           watchlistApps: watchlistUsage.map((a) => ({ app: a.app_name, minutes: a.time_used_today_minutes })),
           totalWatchlistMinutes: totalWatchlistMins,
         }),
@@ -696,7 +697,7 @@ function MissedTaskAttribution({
     <div className="rounded-md border border-amber-300/40 bg-card p-3">
       <div className="font-medium text-sm">{task.title}</div>
       <div className="text-xs text-muted-foreground mb-2">
-        Was due {formatSmartDueDate(task.due_date)}
+        Was due {formatSmartDueDate(task.due_date)} · usage window: {formatSmartDueDate(task.created_at)} → {task.due_date ? formatSmartDueDate(task.due_date) : "now"}
       </div>
       <div className="flex flex-wrap gap-1.5 mb-2">
         {watchlistUsage.map((a) => (
@@ -732,7 +733,7 @@ function MissedTaskAttribution({
 
 // ---------------------------------------------------------------------------
 // Admin Task Completion History — filterable table.
-// Tapping an assignee's name deep-links into /admin/team/wellbeing/[memberId]
+// Tapping an assignee's name deep-links into /admin/team/health/[memberId]
 // (subject to live consent re-verification inside the detail view).
 // ---------------------------------------------------------------------------
 function AdminTaskHistory({ onOpenMember }: { onOpenMember: (id: string) => void }) {
@@ -762,7 +763,7 @@ function AdminTaskHistory({ onOpenMember }: { onOpenMember: (id: string) => void
         <button
           onClick={() => onOpenMember(u.id)}
           className="text-primary hover:underline"
-          title={`View ${u.display_name}'s wellbeing`}
+          title={`View ${u.display_name}'s health`}
         >
           {u.display_name}
         </button>
